@@ -64,7 +64,7 @@ Luego abre tu navegador en: [http://localhost:8080/index.html](http://localhost:
 |---|---|
 | `1` | Cambiar a Árbol de Navidad 3D |
 | `2` | Cambiar a Animación de Hachiware (Chiikawa) |
-| `3` | Ver Video Original |
+| `3` | Cambiar a Spread Your Wings (Lago ASCII) |
 | `M` | Abrir / Cerrar Menú Selector Visual |
 | `Espacio` | Pausar / Reanudar animación |
 | `F` | Pantalla Completa |

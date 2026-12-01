@@ -235,7 +235,7 @@
     .home-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.16; letter-spacing: -1.4px; font-weight: 700; color: #244b6b; margin-bottom: 16px; }
     .home-hero h1 span { display: block; color: #377ca7; }
     .home-hero p { font-size: 16px; color: #486d86; line-height: 1.7; }
-    .home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; width: 100%; max-width: 870px; }
+    .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; width: 100%; max-width: 1080px; }
     .home-card {
       background: #fff; color: #244b6b; border: 1px solid #c6e2f2; border-radius: 24px;
       padding: 26px; cursor: pointer; text-align: left; font: inherit;
@@ -532,15 +532,23 @@
       .tab-btn {padding:8px;font-size:13px;}
     }
     /* Keep the ASCII performance proportional and the controls reachable on small screens. */
-    #view-hachiware {padding:16px;align-items:flex-start;}
+    #view-hachiware,#view-lakeside {padding:16px;align-items:flex-start;background:#eaf7ff;}
     .hachiware-layout {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);align-items:start;padding:8px;}
     .canvas-wrapper,.hachiware-sidebar {width:100%;max-width:none;min-width:0;}
     #hachi-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:9/10;max-height:none;object-fit:contain;background:#070b10;}
+    .lakeside-layout {display:flex;flex-direction:column;align-items:center;gap:16px;width:100%;max-width:600px;margin:auto;padding:8px;}
+    #lakeside-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:5/6;max-height:none;object-fit:contain;background:#070b10;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;}
+    #lakeside-status {font-size:14px;text-align:center;margin:10px 0;}
+    #lakeside-status:empty {display:none;}
+    .lakeside-audio-card {width:100%;}
     @media(max-width:850px){
+      .home-grid {grid-template-columns:minmax(0,1fr);max-width:430px;gap:16px;}
       .hachiware-layout {display:flex;flex-direction:column;padding:0;gap:16px;}
+      .lakeside-layout {padding:0;gap:14px;}
       #hachi-canvas {width:min(100%,430px,calc(52svh * .9));height:auto;max-height:none;}
+      #lakeside-canvas {width:min(100%,430px,calc(52svh * 5 / 6));height:auto;max-height:none;}
       .caption-box {min-height:76px;padding:10px;}
-      #view-hachiware .scene-controls {position:static;transform:none;}
+      #view-hachiware .scene-controls,#view-lakeside .scene-controls {position:static;transform:none;}
       .panel-card {padding:14px;}
     }
   </style>
@@ -563,6 +571,9 @@
       </button>
       <button class="tab-btn" id="tab-hachiware" onclick="switchView('hachiware')">
         <span>🐱</span> Hachiware
+      </button>
+      <button class="tab-btn" id="tab-lakeside" onclick="switchView('lakeside')">
+        <span aria-hidden="true">🌊</span> Spread Your Wings
       </button>
     </nav>
 
@@ -608,6 +619,18 @@
             <span class="card-desc" id="tree-card-desc">Luces, copitos de nieve y una pequeña sorpresa que crece para ti.</span>
           </span>
           <span class="card-action-bar"><span class="card-action">Descubrir el árbol</span><span class="card-shortcut">Tecla 1</span></span>
+        </button>
+
+        <button type="button" class="home-card" onclick="switchView('lakeside')" aria-labelledby="lakeside-card-title" aria-describedby="lakeside-card-desc">
+          <span class="card-top-row">
+            <span class="card-badge">Un respiro junto al lago</span>
+            <img class="card-art" src="images/lakeside-swing.jpg" alt="" width="76" height="76" />
+          </span>
+          <span class="card-copy">
+            <span class="card-title" id="lakeside-card-title">Spread Your Wings</span>
+            <span class="card-desc" id="lakeside-card-desc">Un columpio frente al lago cambiando con las estaciones al ritmo de Queen.</span>
+          </span>
+          <span class="card-action-bar"><span class="card-action">Ver Spread Your Wings</span><span class="card-shortcut">Tecla 3</span></span>
         </button>
       </div>
       <section class="photo-gallery" aria-labelledby="gallery-title">
@@ -696,11 +719,56 @@
 
       </div>
     </section>
+
+    <!-- VISTA 3: SPREAD YOUR WINGS (LAGO ASCII) -->
+    <section id="view-lakeside" class="view-panel">
+      <div class="lakeside-layout">
+        <div class="canvas-wrapper">
+          <canvas id="lakeside-canvas" aria-label="Animación ASCII de un columpio junto al lago"></canvas>
+          <p id="lakeside-status" role="status">Pulsa Reproducir para comenzar.</p>
+          <div class="scene-controls" style="position: static; transform: none; margin-top: 12px;">
+            <button onclick="switchView('home')">🏠 Menú Principal</button>
+            <button onclick="toggleLakesidePlay()" id="lakeside-canvas-play-btn">▶ Reproducir</button>
+            <button onclick="restartLakeside()">↺ Reiniciar</button>
+            <button onclick="takeLakesideScreenshot()">📸 Captura</button>
+          </div>
+        </div>
+
+        <div class="panel-card lakeside-audio-card">
+          <div class="panel-title">
+            <span>🎵 Pista de Audio</span>
+            <span style="font-size:11px; color:var(--pink);">Spread Your Wings · Queen</span>
+          </div>
+
+          <div class="controls-row">
+            <button class="action-btn primary" onclick="toggleLakesidePlay()" id="lakeside-play-btn">
+              <span>▶</span> Reproducir
+            </button>
+            <button class="action-btn" onclick="restartLakeside()">
+              <span>↺</span> Reiniciar
+            </button>
+            <button class="action-btn" onclick="toggleLakesideMute()" id="lakeside-mute-btn">
+              <span>🔊</span> Sonido
+            </button>
+          </div>
+
+          <div class="timeline-container">
+            <span id="lakeside-current-time">00:00</span>
+            <input type="range" class="timeline-slider" id="lakeside-seek" min="0" aria-label="Posición de la canción" max="274.2" step="0.1" value="0" oninput="seekLakeside(this.value)">
+            <span id="lakeside-duration">--:--</span>
+          </div>
+
+          <audio id="lakeside-audio" preload="auto">
+            <source src="music/spread-your-wings.mp3" type="audio/mpeg">
+          </audio>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="toast">Notificación</div>
 
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
-  <script type="module" src="js/app.js?v=20261123-2"></script>
+  <script type="module" src="js/app.js?v=20261201-1"></script>
 </body>
 </html>
