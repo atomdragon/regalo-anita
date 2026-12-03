@@ -23,6 +23,12 @@ Proyecto interactivo que integra animaciones en arte ASCII con música sincroniz
 3. **🎬 Reproductor del Video Original**:
    - Visor integrado de alta definición para ver directamente el video original en formato vertical.
 
+4. **🌉 Sunset Bridge Halftone (`sunset_bridge.py` / Vista Web)**:
+   - Puente colgante al atardecer generado en tiempo real con trama de puntos *halftone* y *glow* opcional.
+   - Música sincronizada (*Under Pressure* · Queen & David Bowie) en bucle mientras la escena está activa, con pausa, silencio y línea de tiempo en Web.
+   - Sol interactivo en ejes X e Y (clic y arrastre) con cielo dinámico, estrellas titilantes, balizas en torres, tráfico y lancha en el agua.
+   - Ajuste dinámico del tamaño de celda (`4px`–`16px`), pausa, avance cuadro a cuadro y captura PNG.
+
 ---
 
 ## 🚀 Cómo Ejecutar
@@ -55,6 +61,10 @@ Luego abre tu navegador en: [http://localhost:8080/index.html](http://localhost:
   ```bash
   ./venv/bin/python hachiware.py
   ```
+- **Sunset Bridge (Halftone):**
+  ```bash
+  ./venv/bin/python sunset_bridge.py
+  ```
 
 ---
 
@@ -65,6 +75,7 @@ Luego abre tu navegador en: [http://localhost:8080/index.html](http://localhost:
 | `1` | Cambiar a Árbol de Navidad 3D |
 | `2` | Cambiar a Animación de Hachiware (Chiikawa) |
 | `3` | Cambiar a Spread Your Wings (Lago ASCII) |
+| `4` | Cambiar a Sunset Bridge Halftone |
 | `M` | Abrir / Cerrar Menú Selector Visual |
 | `Espacio` | Pausar / Reanudar animación |
 | `F` | Pantalla Completa |

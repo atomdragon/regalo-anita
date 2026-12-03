@@ -5,3 +5,5 @@
 - [0002 — Conservar la animación ASCII original](0002-ascii-source.md): aceptada; sustituye la caché de cuadros de 0001.
 
 - [0003 — Tercera escena «Spread Your Wings» y reproductor ASCII compartido](0003-escena-lago.md): aceptada.
+
+- [0004 — Escena interactiva «Sunset Bridge» en trama halftone](0004-sunset-bridge.md): aceptada.
