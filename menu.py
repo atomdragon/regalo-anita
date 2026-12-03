@@ -46,12 +46,13 @@ def show_terminal_menu():
 {SKY}  ============================================================{RESET}
    {SKY_BOLD}[1]{RESET} 🎄  Árbol de Navidad 3D ASCII  {CYAN_DIM}(christmas_tree.py){RESET}
    {SKY_BOLD}[2]{RESET} 🐱  Hachiware - ひとりごつ      {CYAN_DIM}(hachiware.py){RESET}
-   {SKY_BOLD}[3]{RESET} 🌐  Abrir Menú Web en Navegador  {CYAN_DIM}(index.html · :8080){RESET}
-   {SKY_BOLD}[4]{RESET} 🐾  Salir del estudio
+   {SKY_BOLD}[3]{RESET} 🌉  Sunset Bridge Halftone     {CYAN_DIM}(sunset_bridge.py){RESET}
+   {SKY_BOLD}[4]{RESET} 🌐  Abrir Menú Web en Navegador  {CYAN_DIM}(index.html · :8080){RESET}
+   {SKY_BOLD}[5]{RESET} 🐾  Salir del estudio
 {SKY}  ============================================================{RESET}
 {BLUE_SOFT}   Consejo: dentro de las animaciones, presiona [Esc] para volver.{RESET}
 """)
-        choice = input(f"{SKY_BOLD}   Elige una opción [1-4]: {RESET}").strip()
+        choice = input(f"{SKY_BOLD}   Elige una opción [1-5]: {RESET}").strip()
 
         if choice == "1":
             print(f"\n{GREEN_SOFT}   🎄 ¡Vamos! Iniciando Árbol de Navidad ASCII...{RESET}")
@@ -72,6 +73,15 @@ def show_terminal_menu():
                 input(f"{SKY}   Presiona Enter para volver al menú...{RESET}")
 
         elif choice == "3":
+            print(f"\n{GREEN_SOFT}   🌉 ¡Vamos! Iniciando Sunset Bridge Halftone...{RESET}")
+            try:
+                import sunset_bridge
+                sunset_bridge.main(standalone=False)
+            except Exception as e:
+                print(f"\n{WARN_SOFT}   Ups, ocurrió un error al ejecutar Sunset Bridge: {e}{RESET}")
+                input(f"{SKY}   Presiona Enter para volver al menú...{RESET}")
+
+        elif choice == "4":
             print(f"\n{SKY_BOLD}   🌐 Levantando servidor local y abriendo versión Web...{RESET}")
             import threading
             import http.server
@@ -98,13 +108,13 @@ def show_terminal_menu():
             webbrowser.open(web_url)
             input(f"\n{SKY}   Servidor activo. Presiona Enter para volver al menú...{RESET}")
 
-        elif choice == "4":
+        elif choice == "5":
             print(f"\n{SKY_BOLD}   /\\_/\\  ¡Hasta pronto! Cuídate mucho~ 🐾{RESET}")
             print(f"{SKY}  ( ^.^) {RESET}\n")
             sys.exit(0)
 
         else:
-            print(f"\n{WARN_SOFT}   ( •_•)? Esa opción no existe. Intenta con un número del 1 al 4.{RESET}")
+            print(f"\n{WARN_SOFT}   ( •_•)? Esa opción no existe. Intenta con un número del 1 al 5.{RESET}")
             input(f"{SKY}   Presiona Enter para continuar...{RESET}")
 
 

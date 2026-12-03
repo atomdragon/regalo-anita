@@ -235,7 +235,7 @@
     .home-hero h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.16; letter-spacing: -1.4px; font-weight: 700; color: #244b6b; margin-bottom: 16px; }
     .home-hero h1 span { display: block; color: #377ca7; }
     .home-hero p { font-size: 16px; color: #486d86; line-height: 1.7; }
-    .home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; width: 100%; max-width: 1080px; }
+    .home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; width: 100%; max-width: 920px; }
     .home-card {
       background: #fff; color: #244b6b; border: 1px solid #c6e2f2; border-radius: 24px;
       padding: 26px; cursor: pointer; text-align: left; font: inherit;
@@ -532,23 +532,27 @@
       .tab-btn {padding:8px;font-size:13px;}
     }
     /* Keep the ASCII performance proportional and the controls reachable on small screens. */
-    #view-hachiware,#view-lakeside {padding:16px;align-items:flex-start;background:#eaf7ff;}
+    #view-hachiware,#view-lakeside,#view-bridge {padding:16px;align-items:flex-start;background:#eaf7ff;}
     .hachiware-layout {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);align-items:start;padding:8px;}
     .canvas-wrapper,.hachiware-sidebar {width:100%;max-width:none;min-width:0;}
     #hachi-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:9/10;max-height:none;object-fit:contain;background:#070b10;}
-    .lakeside-layout {display:flex;flex-direction:column;align-items:center;gap:16px;width:100%;max-width:600px;margin:auto;padding:8px;}
+    .lakeside-layout,.bridge-layout {display:flex;flex-direction:column;align-items:center;gap:16px;width:100%;max-width:680px;margin:auto;padding:8px;}
     #lakeside-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:5/6;max-height:none;object-fit:contain;background:#070b10;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;}
+    #bridge-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:6/7;max-height:none;object-fit:contain;background:#100b1a;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;touch-action:none;cursor:crosshair;}
+    #bridge-meta {font-size:14px;text-align:center;margin:8px 0 0;color:#426a84;}
+    .bridge-hint {font-size:13px;text-align:center;color:#50758d;}
     #lakeside-status {font-size:14px;text-align:center;margin:10px 0;}
     #lakeside-status:empty {display:none;}
-    .lakeside-audio-card {width:100%;}
+    .lakeside-audio-card,.bridge-audio-card {width:100%;}
     @media(max-width:850px){
       .home-grid {grid-template-columns:minmax(0,1fr);max-width:430px;gap:16px;}
       .hachiware-layout {display:flex;flex-direction:column;padding:0;gap:16px;}
-      .lakeside-layout {padding:0;gap:14px;}
+      .lakeside-layout,.bridge-layout {padding:0;gap:14px;}
       #hachi-canvas {width:min(100%,430px,calc(52svh * .9));height:auto;max-height:none;}
       #lakeside-canvas {width:min(100%,430px,calc(52svh * 5 / 6));height:auto;max-height:none;}
+      #bridge-canvas {width:min(100%,430px,calc(52svh * 6 / 7));height:auto;max-height:none;}
       .caption-box {min-height:76px;padding:10px;}
-      #view-hachiware .scene-controls,#view-lakeside .scene-controls {position:static;transform:none;}
+      #view-hachiware .scene-controls,#view-lakeside .scene-controls,#view-bridge .scene-controls {position:static;transform:none;}
       .panel-card {padding:14px;}
     }
   </style>
@@ -574,6 +578,9 @@
       </button>
       <button class="tab-btn" id="tab-lakeside" onclick="switchView('lakeside')">
         <span aria-hidden="true">🌊</span> Spread Your Wings
+      </button>
+      <button class="tab-btn" id="tab-bridge" onclick="switchView('bridge')">
+        <span aria-hidden="true">🌉</span> Sunset Bridge
       </button>
     </nav>
 
@@ -631,6 +638,18 @@
             <span class="card-desc" id="lakeside-card-desc">Un columpio frente al lago cambiando con las estaciones al ritmo de Queen.</span>
           </span>
           <span class="card-action-bar"><span class="card-action">Ver Spread Your Wings</span><span class="card-shortcut">Tecla 3</span></span>
+        </button>
+
+        <button type="button" class="home-card" onclick="switchView('bridge')" aria-labelledby="bridge-card-title" aria-describedby="bridge-card-desc">
+          <span class="card-top-row">
+            <span class="card-badge">Atardecer interactivo</span>
+            <img class="card-art" src="images/sunset-bridge.png" alt="" width="76" height="76" />
+          </span>
+          <span class="card-copy">
+            <span class="card-title" id="bridge-card-title">Sunset Bridge Halftone</span>
+            <span class="card-desc" id="bridge-card-desc">Un puente colgante al atardecer en trama de puntos donde puedes mover el sol.</span>
+          </span>
+          <span class="card-action-bar"><span class="card-action">Explorar el puente</span><span class="card-shortcut">Tecla 4</span></span>
         </button>
       </div>
       <section class="photo-gallery" aria-labelledby="gallery-title">
@@ -764,11 +783,57 @@
         </div>
       </div>
     </section>
+
+    <!-- VISTA 4: SUNSET BRIDGE HALFTONE -->
+    <section id="view-bridge" class="view-panel">
+      <div class="bridge-layout">
+        <div class="canvas-wrapper">
+          <canvas id="bridge-canvas" width="720" height="840" aria-label="Escena interactiva Sunset Bridge en trama halftone"></canvas>
+          <p id="bridge-meta" role="status"></p>
+          <p class="bridge-hint">Haz clic o arrastra sobre el cielo para mover el sol.</p>
+          <div class="scene-controls" style="position: static; transform: none; margin-top: 12px;">
+            <button onclick="switchView('home')">🏠 Menú Principal</button>
+            <button onclick="toggleBridgePause()" id="bridge-play-btn">⏸ Pausar</button>
+            <button onclick="restartBridge()">↺ Reiniciar</button>
+            <button onclick="toggleBridgeGlow()" id="bridge-glow-btn">✨ Glow: ON</button>
+            <button onclick="addBridgeCar()">🚗 +Coche</button>
+            <button onclick="boostBridgeBoat()">🚤 Lancha</button>
+            <button onclick="changeBridgeCell(-2)" aria-label="Reducir tamaño de celda">Celda -</button>
+            <button onclick="changeBridgeCell(2)" aria-label="Aumentar tamaño de celda">Celda +</button>
+            <button onclick="takeBridgeScreenshot()">📸 Captura</button>
+          </div>
+        </div>
+
+        <div class="panel-card bridge-audio-card">
+          <div class="panel-title">
+            <span>🎵 Pista de Audio</span>
+            <span style="font-size:11px; color:var(--pink);">Under Pressure · Queen &amp; David Bowie</span>
+          </div>
+
+          <div class="controls-row">
+            <button class="action-btn primary" onclick="toggleBridgePause()" id="bridge-audio-play-btn">⏸ Pausar</button>
+            <button class="action-btn" onclick="restartBridge()">↺ Reiniciar</button>
+            <button class="action-btn" onclick="toggleBridgeMute()" id="bridge-mute-btn">🔊 Sonido</button>
+          </div>
+
+          <div class="timeline-container">
+            <span id="bridge-current-time">00:00</span>
+            <input type="range" class="timeline-slider" id="bridge-seek" min="0" aria-label="Posición de Under Pressure" max="246.26" step="0.1" value="0" oninput="seekBridge(this.value)">
+            <span id="bridge-duration">--:--</span>
+          </div>
+          <p id="bridge-audio-status" class="bridge-hint" role="status"></p>
+
+          <audio id="bridge-audio" preload="auto" loop>
+            <source src="music/under-pressure.mp3" type="audio/mpeg">
+          </audio>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="toast">Notificación</div>
 
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
-  <script type="module" src="js/app.js?v=20261201-1"></script>
+  <script type="module" src="js/app.js?v=20261202-2"></script>
 </body>
 </html>

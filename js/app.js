@@ -2,6 +2,7 @@
 import * as tree from './tree.js?v=20261201-1';
 import * as hachi from './hachiware.js?v=20261201-1';
 import * as lakeside from './lakeside.js?v=20261201-1';
+import * as bridge from './sunset-bridge.js?v=20261202-2';
 import { showTreeMusic } from './tree-music.js?v=20261201-1';
 
 let view = 'home';
@@ -21,6 +22,7 @@ window.switchView = function (name) {
   showTreeMusic(name === 'tree');
   hachi.show(name === 'hachiware');
   lakeside.show(name === 'lakeside');
+  bridge.show(name === 'bridge');
   document.querySelector(name === 'home' ? '#home-title' : '#tab-' + name)?.focus({ preventScroll: true });
 };
 
@@ -40,6 +42,15 @@ Object.assign(window, {
   toggleLakesideMute: lakeside.mute,
   seekLakeside: lakeside.seek,
   takeLakesideScreenshot: lakeside.capture,
+  toggleBridgePause: bridge.pause,
+  restartBridge: bridge.restart,
+  toggleBridgeMute: bridge.mute,
+  seekBridge: bridge.seek,
+  takeBridgeScreenshot: bridge.capture,
+  toggleBridgeGlow: bridge.toggleGlow,
+  addBridgeCar: bridge.addCar,
+  boostBridgeBoat: bridge.boostBoat,
+  changeBridgeCell: bridge.changeCell,
   toggleFullscreen: () =>
     document.fullscreenElement
       ? document.exitFullscreen()
@@ -66,10 +77,12 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '1') switchView('tree');
   if (e.key === '2') switchView('hachiware');
   if (e.key === '3') switchView('lakeside');
+  if (e.key === '4') switchView('bridge');
   if (e.code === 'Space') {
     e.preventDefault();
     if (view === 'tree') tree.pause();
     if (view === 'hachiware') hachi.play();
     if (view === 'lakeside') lakeside.play();
+    if (view === 'bridge') bridge.pause();
   }
 });
