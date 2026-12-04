@@ -3,6 +3,7 @@ import * as tree from './tree.js?v=20261201-1';
 import * as hachi from './hachiware.js?v=20261201-1';
 import * as lakeside from './lakeside.js?v=20261201-1';
 import * as bridge from './sunset-bridge.js?v=20261202-2';
+import * as sanctuary from './sanctuary.js?v=20261203-2';
 import { showTreeMusic } from './tree-music.js?v=20261201-1';
 
 let view = 'home';
@@ -10,6 +11,7 @@ let view = 'home';
 window.switchView = function (name) {
   view = name;
   document.body.classList.toggle('home-mode', name === 'home');
+  document.body.classList.toggle('sanctuary-mode', name === 'sanctuary');
   document.querySelectorAll('.view-panel').forEach((p) => {
     p.classList.toggle('active', p.id === 'view-' + name);
   });
@@ -23,6 +25,7 @@ window.switchView = function (name) {
   hachi.show(name === 'hachiware');
   lakeside.show(name === 'lakeside');
   bridge.show(name === 'bridge');
+  sanctuary.show(name === 'sanctuary');
   document.querySelector(name === 'home' ? '#home-title' : '#tab-' + name)?.focus({ preventScroll: true });
 };
 
@@ -51,6 +54,19 @@ Object.assign(window, {
   addBridgeCar: bridge.addCar,
   boostBridgeBoat: bridge.boostBoat,
   changeBridgeCell: bridge.changeCell,
+  sanctuaryJump: sanctuary.jump,
+  startSanctuaryGame: sanctuary.startGame,
+  toggleSanctuaryControlsOverlay: sanctuary.toggleControlsOverlay,
+  sanctuaryInteract: sanctuary.interact,
+  sanctuaryRest: sanctuary.rest,
+  sanctuaryHint: sanctuary.hint,
+  sanctuaryAtmosphere: sanctuary.nextAtmosphere,
+  sanctuaryRestartMaze: sanctuary.restartMaze,
+  takeSanctuaryScreenshot: sanctuary.capture,
+  toggleSanctuaryMusic: sanctuary.toggleMusic,
+  toggleSanctuaryMute: sanctuary.toggleMute,
+  toggleSanctuarySfx: sanctuary.toggleSfx,
+  setSanctuaryMusicMood: sanctuary.setMusicMood,
   toggleFullscreen: () =>
     document.fullscreenElement
       ? document.exitFullscreen()
@@ -78,7 +94,9 @@ window.addEventListener('keydown', (e) => {
   if (e.key === '2') switchView('hachiware');
   if (e.key === '3') switchView('lakeside');
   if (e.key === '4') switchView('bridge');
+  if (e.key === '5') switchView('sanctuary');
   if (e.code === 'Space') {
+    if (view === 'sanctuary') return;
     e.preventDefault();
     if (view === 'tree') tree.pause();
     if (view === 'hachiware') hachi.play();

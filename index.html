@@ -533,17 +533,59 @@
     }
     /* Keep the ASCII performance proportional and the controls reachable on small screens. */
     #view-hachiware,#view-lakeside,#view-bridge {padding:16px;align-items:flex-start;background:#eaf7ff;}
+    body.sanctuary-mode { height: 100dvh; overflow: hidden; }
+    body.sanctuary-mode main { min-height: 0; flex: 1; }
+    #view-sanctuary {padding:0;background:#0f172a;overflow:hidden;position:relative;flex:1;min-height:0;}
+    #view-sanctuary.active {display:flex;width:100%;flex:1;min-height:0;align-items:stretch;justify-content:stretch;}
     .hachiware-layout {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,1fr);align-items:start;padding:8px;}
     .canvas-wrapper,.hachiware-sidebar {width:100%;max-width:none;min-width:0;}
     #hachi-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:9/10;max-height:none;object-fit:contain;background:#070b10;}
     .lakeside-layout,.bridge-layout {display:flex;flex-direction:column;align-items:center;gap:16px;width:100%;max-width:680px;margin:auto;padding:8px;}
     #lakeside-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:5/6;max-height:none;object-fit:contain;background:#070b10;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;}
     #bridge-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:6/7;max-height:none;object-fit:contain;background:#100b1a;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;touch-action:none;cursor:crosshair;}
+    .sanctuary-stage-wrap {position:relative;width:100%;height:100%;flex:1;overflow:hidden;}
+    #sanctuary-canvas {display:block;width:100%;height:100%;background:#0f172a;touch-action:none;image-rendering:pixelated;}
+    .sanctuary-hud-top {position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:10;flex-wrap:wrap;}
+    .sanctuary-hud-group {display:flex;align-items:center;gap:6px;flex-wrap:wrap;pointer-events:auto;}
+    .sanctuary-pill {background:rgba(15,23,42,0.68);backdrop-filter:blur(8px);color:#f0f9ff;border:1px solid rgba(186,230,253,0.4);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:bold;display:inline-flex;align-items:center;gap:6px;}
+    .sanctuary-hud-btn {background:rgba(255,255,255,0.9);backdrop-filter:blur(6px);color:#244b6b;border:1px solid #93c5fd;border-radius:999px;padding:6px 12px;font:inherit;font-size:12px;font-weight:bold;cursor:pointer;min-height:34px;display:inline-flex;align-items:center;gap:5px;transition:transform .15s,background .15s;}
+    .sanctuary-hud-btn:hover {background:#fff;transform:translateY(-1px);}
+    .sanctuary-hud-bottom-right {position:absolute;bottom:14px;right:14px;display:flex;gap:8px;z-index:10;flex-wrap:wrap;}
+    .sanctuary-dialogue {position:absolute;left:50%;bottom:18px;transform:translateX(-50%) translateY(10px);width:min(580px,calc(100% - 28px));display:flex;align-items:center;gap:12px;padding:10px 14px;background:rgba(255,255,255,0.94);border:2px solid #85bad8;border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,0.32);color:#244b6b;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:12;}
+    .sanctuary-dialogue.visible {opacity:1;transform:translateX(-50%) translateY(0);}
+    .sanctuary-dialogue img {width:46px;height:54px;object-fit:contain;flex:0 0 auto;border-radius:10px;background:#eaf7ff;border:1px solid #c8e4f2;}
+    .sanctuary-dialogue strong {display:block;font-size:13px;color:#146b9d;margin-bottom:2px;}
+    .sanctuary-dialogue p {font-size:14px;line-height:1.4;margin:0;}
+    .sanctuary-start-overlay {position:absolute;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:25;transition:opacity .25s;}
+    .sanctuary-start-overlay.hidden {opacity:0;pointer-events:none;}
+    .sanctuary-start-card {width:min(560px,100%);max-height:92%;overflow-y:auto;background:rgba(255,255,255,0.96);color:#244b6b;border:2px solid #93c5fd;border-radius:24px;padding:22px 24px;box-shadow:0 20px 50px rgba(15,23,42,0.45);display:flex;flex-direction:column;gap:14px;}
+    .sanctuary-start-head {display:flex;align-items:center;gap:14px;}
+    .sanctuary-start-head img {width:56px;height:66px;object-fit:contain;border-radius:14px;background:#eaf7ff;border:1px solid #bae6fd;flex:0 0 auto;}
+    .sanctuary-start-head h2 {font-size:20px;color:#146b9d;margin:0 0 4px;}
+    .sanctuary-start-head p {font-size:14px;color:#486d86;margin:0;line-height:1.45;}
+    .sanctuary-controls-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:14px;padding:12px;font-size:13px;}
+    .sanctuary-controls-grid div {display:flex;align-items:center;gap:8px;}
+    .sanctuary-key {display:inline-block;background:#fff;border:1px solid #7dd3fc;border-radius:6px;padding:2px 7px;font-weight:bold;font-size:12px;color:#0369a1;white-space:nowrap;}
+    .sanctuary-start-audio {display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13px;}
+    .sanctuary-start-btn {background:linear-gradient(135deg,#38bdf8,#f472b6);color:#fff;border:0;border-radius:999px;padding:12px 24px;font:inherit;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 8px 20px rgba(56,189,248,0.35);transition:transform .15s;}
+    .sanctuary-start-btn:hover {transform:translateY(-2px);}
+    .sanctuary-touch {display:none;position:absolute;bottom:14px;left:14px;right:14px;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:11;}
+    .dpad {display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:6px;pointer-events:auto;}
+    .dpad button,.touch-actions button {background:rgba(255,255,255,0.82);backdrop-filter:blur(4px);color:#244b6b;border:1px solid #85bad8;border-radius:14px;font:inherit;font-size:15px;font-weight:bold;cursor:pointer;touch-action:manipulation;}
+    .dpad button:active,.touch-actions button:active {background:#bde5fa;}
+    .dpad-up {grid-column:2;grid-row:1;} .dpad-left {grid-column:1;grid-row:2;} .dpad-down {grid-column:2;grid-row:2;} .dpad-right {grid-column:3;grid-row:2;}
+    .touch-actions {display:flex;gap:8px;pointer-events:auto;}
+    .touch-actions button {padding:10px 14px;min-height:46px;}
+    .home-card.featured-card {grid-column:1 / -1;background:linear-gradient(135deg,#fff 40%,#e6f4ff 100%);}
     #bridge-meta {font-size:14px;text-align:center;margin:8px 0 0;color:#426a84;}
     .bridge-hint {font-size:13px;text-align:center;color:#50758d;}
     #lakeside-status {font-size:14px;text-align:center;margin:10px 0;}
     #lakeside-status:empty {display:none;}
     .lakeside-audio-card,.bridge-audio-card {width:100%;}
+    @media (hover: none) and (pointer: coarse), (max-width: 850px) {
+      .sanctuary-touch {display:flex;}
+      .sanctuary-hud-bottom-right {bottom:74px;}
+    }
     @media(max-width:850px){
       .home-grid {grid-template-columns:minmax(0,1fr);max-width:430px;gap:16px;}
       .hachiware-layout {display:flex;flex-direction:column;padding:0;gap:16px;}
@@ -553,6 +595,7 @@
       #bridge-canvas {width:min(100%,430px,calc(52svh * 6 / 7));height:auto;max-height:none;}
       .caption-box {min-height:76px;padding:10px;}
       #view-hachiware .scene-controls,#view-lakeside .scene-controls,#view-bridge .scene-controls {position:static;transform:none;}
+      .sanctuary-controls-grid {grid-template-columns:1fr;}
       .panel-card {padding:14px;}
     }
   </style>
@@ -581,6 +624,9 @@
       </button>
       <button class="tab-btn" id="tab-bridge" onclick="switchView('bridge')">
         <span aria-hidden="true">🌉</span> Sunset Bridge
+      </button>
+      <button class="tab-btn" id="tab-sanctuary" onclick="switchView('sanctuary')">
+        <span aria-hidden="true">🌸</span> Jardín de Mew
       </button>
     </nav>
 
@@ -650,6 +696,18 @@
             <span class="card-desc" id="bridge-card-desc">Un puente colgante al atardecer en trama de puntos donde puedes mover el sol.</span>
           </span>
           <span class="card-action-bar"><span class="card-action">Explorar el puente</span><span class="card-shortcut">Tecla 4</span></span>
+        </button>
+
+        <button type="button" class="home-card featured-card" onclick="switchView('sanctuary')" aria-labelledby="sanctuary-card-title" aria-describedby="sanctuary-card-desc">
+          <span class="card-top-row">
+            <span class="card-badge">Aventura interactiva</span>
+            <img class="card-art" src="images/sprites/venus_portrait.png" alt="Sailor Venus" width="76" height="76" />
+          </span>
+          <span class="card-copy">
+            <span class="card-title" id="sanctuary-card-title">El Jardín de Mew y Caramelo</span>
+            <span class="card-desc" id="sanctuary-card-desc">Recorre un laberinto encantado con Sailor Venus hasta encontrar a Mew y entra al Santuario Celeste donde Caramelo te espera junto a su casita.</span>
+          </span>
+          <span class="card-action-bar"><span class="card-action">Caminar al santuario</span><span class="card-shortcut">Tecla 5</span></span>
         </button>
       </div>
       <section class="photo-gallery" aria-labelledby="gallery-title">
@@ -829,11 +887,96 @@
         </div>
       </div>
     </section>
+
+    <!-- VISTA 5: JARDIN DE MEW Y CARAMELO (PANTALLA COMPLETA + DOBLE CAPA) -->
+    <section id="view-sanctuary" class="view-panel">
+      <div class="sanctuary-stage-wrap">
+        <canvas id="sanctuary-canvas" aria-label="Aventura interactiva con Sailor Venus, Mew y Caramelo"></canvas>
+
+        <div class="sanctuary-hud-top">
+          <div class="sanctuary-hud-group">
+            <span id="sanctuary-phase-label" class="sanctuary-pill" role="status"></span>
+            <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryHint()" id="sanctuary-hint-btn">✨ Luz de Mew (H)</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryAtmosphere()" id="sanctuary-atmo-btn">☀️ Mañana Celeste</button>
+          </div>
+          <div class="sanctuary-hud-group">
+            <button type="button" class="sanctuary-hud-btn" onclick="toggleSanctuaryMusic()" id="sanctuary-audio-play-btn">▶ Música</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="toggleSanctuaryMute()" id="sanctuary-mute-btn" aria-label="Silenciar">🔊</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="toggleSanctuaryControlsOverlay()">❓ Controles</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryRestartMaze()">↺ Laberinto</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="takeSanctuaryScreenshot()" aria-label="Capturar pantalla">📸</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="switchView('home')">🏠 Menú</button>
+          </div>
+        </div>
+
+        <div class="sanctuary-hud-bottom-right">
+          <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryInteract()" id="sanctuary-greet-btn">💛 Saludar (E)</button>
+          <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryRest()" id="sanctuary-rest-btn">🌸 Descansar (C)</button>
+        </div>
+
+        <div id="sanctuary-dialogue" class="sanctuary-dialogue" role="status" aria-live="polite">
+          <img src="images/sprites/venus_portrait.png" alt="Sailor Venus" width="46" height="54" />
+          <div>
+            <strong id="sanctuary-speaker">Sailor Venus</strong>
+            <p id="sanctuary-dialogue-text"></p>
+          </div>
+        </div>
+
+        <div class="sanctuary-touch" aria-label="Controles táctiles">
+          <div class="dpad">
+            <button type="button" class="dpad-up" data-dpad="up" aria-label="Arriba">▲</button>
+            <button type="button" class="dpad-left" data-dpad="left" aria-label="Izquierda">◀</button>
+            <button type="button" class="dpad-down" data-dpad="down" aria-label="Abajo">▼</button>
+            <button type="button" class="dpad-right" data-dpad="right" aria-label="Derecha">▶</button>
+          </div>
+          <div class="touch-actions">
+            <button type="button" onclick="sanctuaryJump()">⬆ Saltar</button>
+            <button type="button" onclick="sanctuaryInteract()">✨ Saludar</button>
+          </div>
+        </div>
+
+        <div id="sanctuary-start-overlay" class="sanctuary-start-overlay" role="dialog" aria-modal="true" aria-labelledby="sanctuary-start-title">
+          <div class="sanctuary-start-card">
+            <div class="sanctuary-start-head">
+              <img src="images/sprites/venus_portrait.png" alt="Sailor Venus" width="56" height="66" />
+              <div>
+                <h2 id="sanctuary-start-title">El Jardín de Mew y Caramelo</h2>
+                <p>Recorre el laberinto encantado con Sailor Venus hasta encontrar a Mew y entra al Santuario Celeste donde Caramelo te espera junto a su casita.</p>
+              </div>
+            </div>
+
+            <div class="sanctuary-controls-grid" aria-label="Controles del juego">
+              <div><span class="sanctuary-key">WASD / Flechas</span><span>Caminar</span></div>
+              <div><span class="sanctuary-key">Shift</span><span>Correr suave</span></div>
+              <div><span class="sanctuary-key">Espacio / Z</span><span>Saltar</span></div>
+              <div><span class="sanctuary-key">E / Clic</span><span>Saludar / Acariciar</span></div>
+              <div><span class="sanctuary-key">C</span><span>Descansar con ellos</span></div>
+              <div><span class="sanctuary-key">H</span><span>Luz guía de Mew</span></div>
+              <div><span class="sanctuary-key">T</span><span>Día / Atardecer / Noche</span></div>
+              <div><span class="sanctuary-key">P / G</span><span>Música / Ver colisiones</span></div>
+            </div>
+
+            <div class="sanctuary-start-audio">
+              <label style="margin:0;">Atmósfera sonora
+                <select id="sanctuary-mood-select" onchange="setSanctuaryMusicMood(this.value)">
+                  <option value="auto">Automática según el lugar</option>
+                  <option value="sanctuary">Santuario (piano cálido y brisa)</option>
+                  <option value="maze">Laberinto (celesta tranquila)</option>
+                </select>
+              </label>
+              <button type="button" class="sanctuary-hud-btn" onclick="toggleSanctuarySfx()" id="sanctuary-sfx-btn">✨ Efectos: ON</button>
+            </div>
+
+            <button type="button" class="sanctuary-start-btn" onclick="startSanctuaryGame()">✨ Comenzar aventura</button>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="toast">Notificación</div>
 
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
-  <script type="module" src="js/app.js?v=20261202-2"></script>
+  <script type="module" src="js/app.js?v=20261203-2"></script>
 </body>
 </html>

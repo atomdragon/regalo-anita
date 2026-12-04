@@ -1,0 +1,1657 @@
+// Escena interactiva 2.5D: Pantalla completa, controles iniciales y doble capa de colision
+// Ver: docs/decisions/0005-santuario-celeste.md
+
+import { SPRITE_DATA } from './sprite-data.js?v=20261203-2';
+import * as music from './ambient-music.js?v=20261203-1';
+
+const TAU = Math.PI * 2;
+
+// Dimensiones del laberinto (impares para recursive backtracker)
+const MAZE_COLS = 15;
+const MAZE_ROWS = 13;
+const TILE = 64;
+const MAZE_W = MAZE_COLS * TILE;
+const MAZE_H = MAZE_ROWS * TILE;
+
+// Dimensiones del Santuario Celeste y su Capa 2 (grilla de colision en secciones pequenas)
+export const SANC_W = 1440;
+export const SANC_H = 1080;
+export const COL_TILE = 24;
+export const COL_COLS = SANC_W / COL_TILE; // 60 secciones
+export const COL_ROWS = SANC_H / COL_TILE; // 45 secciones
+
+export const CELL_FREE = 0;
+export const CELL_SOLID = 1;
+export const CELL_DOCK = 2;
+
+const LAKE = { cx: 1135, cy: 745, rx: 310, ry: 255 };
+const DOCK = { x0: 768, y0: 624, x1: 1032, y1: 696 };
+const DOGHOUSE = { x: 380, y: 505 }; // ancla inferior centrada de doghouse_caramelo.png
+
+const TREES = [
+  { x: 250, y: 310, phase: 0 },
+  { x: 560, y: 270, phase: 4 },
+  { x: 920, y: 295, phase: 8 },
+  { x: 210, y: 785, phase: 11 },
+  { x: 1210, y: 280, phase: 14 },
+];
+
+const LANTERNS = [
+  { x: 295, y: 515 },
+  { x: 645, y: 495 },
+  { x: 755, y: 600 },
+  { x: 730, y: 745 },
+  { x: 265, y: 660 },
+];
+
+const ATMOSPHERES = ['day', 'sunset', 'night'];
+const ATMO_LABELS = {
+  day: '☀️ Mañana Celeste',
+  sunset: '🌅 Atardecer Dorado',
+  night: '🌙 Noche Estrellada',
+};
+
+const MEW_MESSAGES = [
+  '¡Mew~! Qué bonito se siente caminar contigo aquí.',
+  'Las flores de sakura y el agua suenan más dulces cuando sonríes.',
+  '¡Mira cómo brilla el lago! Siempre puedes volver a este rincón.',
+  'Caramelo y yo cuidaremos este lugar tranquilo para ti.',
+];
+
+const CARAMELO_MESSAGES = [
+  '¡Guau~! Caramelo mueve la cola muy feliz frente a su casita.',
+  'Caramelo te trajo una ramita imaginaria y pide caricias.',
+  '¡Guau, guau! Caramelo quiere correr contigo junto al lago.',
+  'Caramelo cuida su letrero con mucho orgullo.',
+];
+
+// ================= UTILIDADES DE LABERINTO Y COLISION (exportadas para tests) =================
+
+export function createRng(seed = 2026) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function generateMaze(cols = MAZE_COLS, rows = MAZE_ROWS, seed = 1203) {
+  const rng = createRng(seed);
+  const grid = Array.from({ length: rows }, () => Array(cols).fill(1));
+  const stack = [[1, 1]];
+  grid[1][1] = 0;
+
+  const dirs = [
+    [0, -2],
+    [2, 0],
+    [0, 2],
+    [-2, 0],
+  ];
+
+  while (stack.length > 0) {
+    const [cx, cy] = stack[stack.length - 1];
+    const candidates = [];
+    for (const [dx, dy] of dirs) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx > 0 && nx < cols - 1 && ny > 0 && ny < rows - 1 && grid[ny][nx] === 1) {
+        candidates.push([nx, ny, cx + dx / 2, cy + dy / 2]);
+      }
+    }
+    if (candidates.length === 0) {
+      stack.pop();
+    } else {
+      const [nx, ny, mx, my] = candidates[Math.floor(rng() * candidates.length)];
+      grid[my][mx] = 0;
+      grid[ny][nx] = 0;
+      stack.push([nx, ny]);
+    }
+  }
+
+  for (let y = 2; y < rows - 2; y += 2) {
+    for (let x = 2; x < cols - 2; x += 2) {
+      if (grid[y][x] === 1 && rng() < 0.14) {
+        const horiz = grid[y][x - 1] === 0 && grid[y][x + 1] === 0;
+        const vert = grid[y - 1][x] === 0 && grid[y + 1][x] === 0;
+        if (horiz || vert) grid[y][x] = 0;
+      }
+    }
+  }
+
+  const gx = cols - 2;
+  const gy = rows - 2;
+  grid[gy][gx] = 0;
+  if (gx - 1 > 0 && gy - 1 > 0 && (grid[gy][gx - 1] === 0 || grid[gy - 1][gx] === 0)) {
+    grid[gy][gx - 1] = 0;
+  }
+  return grid;
+}
+
+export function findPathBfs(grid, start, goal) {
+  const rows = grid.length;
+  const cols = grid[0].length;
+  const key = (x, y) => `${x},${y}`;
+  const q = [start];
+  const prev = new Map();
+  prev.set(key(start[0], start[1]), null);
+
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  while (q.length > 0) {
+    const [cx, cy] = q.shift();
+    if (cx === goal[0] && cy === goal[1]) {
+      const path = [];
+      let cur = goal;
+      while (cur) {
+        path.push(cur);
+        cur = prev.get(key(cur[0], cur[1]));
+      }
+      path.reverse();
+      return path;
+    }
+    for (const [dx, dy] of dirs) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || nx >= cols || ny < 0 || ny >= rows) continue;
+      if (grid[ny][nx] !== 0) continue;
+      const k = key(nx, ny);
+      if (!prev.has(k)) {
+        prev.set(k, [cx, cy]);
+        q.push([nx, ny]);
+      }
+    }
+  }
+  return [];
+}
+
+/**
+ * Capa 2 (Invisible): Grilla dividida en secciones pequenas de 24x24 px.
+ * 0 = libre, 1 = solido (agua, troncos, casita, letrero, faroles, bordes), 2 = muelle caminable.
+ */
+export function buildSanctuaryCollisionGrid() {
+  const grid = new Uint8Array(COL_COLS * COL_ROWS);
+  const setCell = (gx, gy, val) => {
+    if (gx >= 0 && gx < COL_COLS && gy >= 0 && gy < COL_ROWS) {
+      grid[gy * COL_COLS + gx] = val;
+    }
+  };
+  const markWorldRect = (x0, y0, x1, y1, val) => {
+    const gx0 = Math.floor(x0 / COL_TILE);
+    const gy0 = Math.floor(y0 / COL_TILE);
+    const gx1 = Math.floor((x1 - 1) / COL_TILE);
+    const gy1 = Math.floor((y1 - 1) / COL_TILE);
+    for (let gy = gy0; gy <= gy1; gy++) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        setCell(gx, gy, val);
+      }
+    }
+  };
+
+  // Borde superior del cielo/horizonte y perimetro del mapa
+  markWorldRect(0, 0, SANC_W, 148, CELL_SOLID);
+  markWorldRect(0, SANC_H - 24, SANC_W, SANC_H, CELL_SOLID);
+  markWorldRect(0, 0, 24, SANC_H, CELL_SOLID);
+  markWorldRect(SANC_W - 24, 0, SANC_W, SANC_H, CELL_SOLID);
+
+  // Lago eliptico (secciones dentro de la elipse)
+  for (let gy = 0; gy < COL_ROWS; gy++) {
+    for (let gx = 0; gx < COL_COLS; gx++) {
+      const cx = (gx + 0.5) * COL_TILE;
+      const cy = (gy + 0.5) * COL_TILE;
+      const dx = (cx - LAKE.cx) / LAKE.rx;
+      const dy = (cy - LAKE.cy) / LAKE.ry;
+      if (dx * dx + dy * dy < 0.96) {
+        setCell(gx, gy, CELL_SOLID);
+      }
+    }
+  }
+
+  // Muelle de madera: sobrescribe el agua para permitir caminar encima
+  markWorldRect(DOCK.x0, DOCK.y0, DOCK.x1, DOCK.y1, CELL_DOCK);
+
+  // Casita de Caramelo + letrero (solo huella de base, permitiendo pasar por detras del tejado)
+  // Ancla de imagen 212x105 centrada en DOGHOUSE.x, pie en DOGHOUSE.y
+  markWorldRect(DOGHOUSE.x - 102, DOGHOUSE.y - 28, DOGHOUSE.x - 36, DOGHOUSE.y - 2, CELL_SOLID); // letrero
+  markWorldRect(DOGHOUSE.x - 24, DOGHOUSE.y - 42, DOGHOUSE.x + 102, DOGHOUSE.y - 2, CELL_SOLID); // casita
+
+  // Base de cada tronco de cerezo (deja libre la copa superior para efecto 2.5D)
+  for (const t of TREES) {
+    markWorldRect(t.x - 22, t.y - 24, t.x + 22, t.y + 4, CELL_SOLID);
+  }
+
+  // Postes de faroles
+  for (const l of LANTERNS) {
+    markWorldRect(l.x - 10, l.y - 16, l.x + 10, l.y + 4, CELL_SOLID);
+  }
+
+  return grid;
+}
+
+// ================= ESTADO DEL JUEGO =================
+
+let canvas = null;
+let ctx = null;
+let resizeObserver = null;
+let viewW = 960;
+let viewH = 640;
+
+let active = false;
+let started = false;
+let controlsModalOpen = false;
+let debugCollision = false;
+let rafId = 0;
+let lastNow = 0;
+let simTime = 0;
+
+const images = {};
+let spritesLoaded = false;
+
+const keys = new Set();
+const touchVec = { x: 0, y: 0 };
+let moveTarget = null;
+
+let mazeSeed = 1203;
+let mazeGrid = null;
+let mazeDecor = null;
+let hintTimer = 0;
+let hintPath = [];
+
+const sanctuaryGrid = buildSanctuaryCollisionGrid();
+
+let phase = 'maze'; // 'maze' | 'transition' | 'sanctuary'
+let transitionTimer = 0;
+let atmosphereIdx = 0;
+let mewMsgIdx = 0;
+let carameloMsgIdx = 0;
+
+let cam = { x: 0, y: 0 };
+
+const venus = {
+  x: TILE * 1.5,
+  y: TILE * 1.5,
+  z: 0,
+  vz: 0,
+  dir: 'down',
+  moving: false,
+  resting: false,
+  cheerTimer: 0,
+  animTime: 0,
+};
+
+const mew = {
+  x: (MAZE_COLS - 1.5) * TILE,
+  y: (MAZE_ROWS - 1.5) * TILE,
+  dir: 'down',
+  happyTimer: 0,
+  animTime: 0,
+};
+
+const caramelo = {
+  homeX: 430,
+  homeY: 540,
+  x: 455,
+  y: 555,
+  facing: 1,
+  state: 'idle',
+  stateTimer: 0,
+  barkTimer: 0,
+  animTime: 0,
+  targetX: 465,
+  targetY: 560,
+};
+
+const particles = [];
+const ripples = [];
+const worldDecor = buildSanctuaryDecor();
+
+let dialogue = {
+  text: '',
+  speaker: '',
+  timer: 0,
+};
+
+// ================= CARGA DE SPRITES Y TAMANO RESPONSIVO =================
+
+function loadSprites() {
+  if (spritesLoaded) return;
+  spritesLoaded = true;
+  const toLoad = [
+    ['venus', SPRITE_DATA.venus.src],
+    ['portrait', SPRITE_DATA.venus.portrait],
+    ['mew', SPRITE_DATA.mew.src],
+    ['puppy', SPRITE_DATA.puppy.src],
+    ['sakuraTree', SPRITE_DATA.sakuraTree.src],
+    ['doghouse', SPRITE_DATA.doghouse.src],
+    ['sakuraPetals', SPRITE_DATA.sakuraPetals.src],
+  ];
+  for (const [key, src] of toLoad) {
+    const img = new Image();
+    img.src = src;
+    images[key] = img;
+  }
+}
+
+function syncCanvasSize() {
+  if (!canvas) return;
+  const wrap = canvas.parentElement;
+  if (!wrap) return;
+  const rect = wrap.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+
+  // Escala pixel limpia segun dispositivo para aprovechar toda la pantalla sin que los sprites se vean diminutos
+  const zoom = rect.width >= 900 ? 1.25 : 1.0;
+  const nextW = Math.max(360, Math.round(rect.width / zoom));
+  const nextH = Math.max(320, Math.round(rect.height / zoom));
+  if (viewW !== nextW || viewH !== nextH || canvas.width !== nextW || canvas.height !== nextH) {
+    viewW = nextW;
+    viewH = nextH;
+    canvas.width = nextW;
+    canvas.height = nextH;
+  }
+}
+
+function drawSpriteFrame(sheetKey, spec, frameIdx, dx, dy, scale = 1, flipX = false, anchor = 'bottom') {
+  const img = images[sheetKey];
+  if (!img || !img.complete || img.naturalWidth === 0) return;
+  const cw = spec.cellW;
+  const ch = spec.cellH;
+  const sx = frameIdx * cw;
+  const dw = cw * scale;
+  const dh = ch * scale;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(dx), Math.round(dy));
+  if (flipX) ctx.scale(-1, 1);
+  const offY = anchor === 'center' ? -dh / 2 : -dh;
+  ctx.drawImage(img, sx, 0, cw, ch, -dw / 2, offY, dw, dh);
+  ctx.restore();
+}
+
+function drawFullSprite(sheetKey, dx, dy, scale = 1) {
+  const img = images[sheetKey];
+  if (!img || !img.complete || img.naturalWidth === 0) return;
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, Math.round(dx - dw / 2), Math.round(dy - dh), dw, dh);
+  ctx.restore();
+}
+
+// ================= CONSTRUCCION DEL MUNDO =================
+
+function buildMazeDecor(grid, seed) {
+  const rng = createRng(seed + 99);
+  const lanterns = [];
+  const puddles = [];
+  const flowers = [];
+
+  for (let y = 1; y < MAZE_ROWS - 1; y++) {
+    for (let x = 1; x < MAZE_COLS - 1; x++) {
+      if (grid[y][x] === 0) {
+        const px = (x + 0.5) * TILE;
+        const py = (y + 0.5) * TILE;
+        const isStart = x === 1 && y === 1;
+        const isGoal = x >= MAZE_COLS - 3 && y >= MAZE_ROWS - 3;
+        if (!isStart && !isGoal) {
+          const r = rng();
+          if (r < 0.08) {
+            puddles.push({ x: px, y: py, rx: 14 + rng() * 5, ry: 9 + rng() * 3 });
+          } else if (r < 0.24) {
+            lanterns.push({ x: px - 18, y: py - 18 });
+          }
+        }
+      } else if (rng() < 0.45) {
+        flowers.push({
+          x: (x + 0.2 + rng() * 0.6) * TILE,
+          y: (y + 0.15 + rng() * 0.5) * TILE,
+          frame: SPRITE_DATA.sakuraPetals.flowers[Math.floor(rng() * 5)],
+        });
+      }
+    }
+  }
+  return { lanterns, puddles, flowers };
+}
+
+function buildSanctuaryDecor() {
+  const rng = createRng(777);
+
+  // Flores pixel-art en zonas libres de la pradera
+  const flowers = [];
+  const flowerFrames = SPRITE_DATA.sakuraPetals.flowers;
+  for (let i = 0; i < 85; i++) {
+    const fx = 60 + rng() * (SANC_W - 140);
+    const fy = 170 + rng() * (SANC_H - 220);
+    const dx = (fx - LAKE.cx) / (LAKE.rx + 28);
+    const dy = (fy - LAKE.cy) / (LAKE.ry + 28);
+    if (dx * dx + dy * dy < 1.0) continue;
+    if (fx > DOGHOUSE.x - 125 && fx < DOGHOUSE.x + 125 && fy > DOGHOUSE.y - 65 && fy < DOGHOUSE.y + 30) continue;
+    flowers.push({
+      x: fx,
+      y: fy,
+      frame: flowerFrames[i % flowerFrames.length],
+      phase: rng() * TAU,
+      scale: 0.48 + (i % 3) * 0.12,
+    });
+  }
+
+  // Nenufares en el lago
+  const lilies = [
+    { x: 965, y: 585, lotus: true },
+    { x: 1085, y: 745, lotus: false },
+    { x: 1215, y: 615, lotus: true },
+    { x: 1245, y: 810, lotus: false },
+    { x: 955, y: 835, lotus: true },
+  ];
+
+  // Petalos sakura cayendo y luciernagas
+  const petalFrames = SPRITE_DATA.sakuraPetals.petals;
+  const ambientMotes = Array.from({ length: 42 }, (_, i) => ({
+    x: rng() * SANC_W,
+    y: rng() * SANC_H,
+    vx: -12 + rng() * 24,
+    vy: 18 + rng() * 22,
+    phase: rng() * TAU,
+    spin: (rng() - 0.5) * 1.4,
+    frame: petalFrames[i % petalFrames.length],
+    scale: 0.45 + (i % 3) * 0.12,
+  }));
+
+  return { flowers, lilies, ambientMotes };
+}
+
+function resetToMaze(newSeed = false) {
+  if (newSeed) mazeSeed += 17;
+  mazeGrid = generateMaze(MAZE_COLS, MAZE_ROWS, mazeSeed);
+  mazeDecor = buildMazeDecor(mazeGrid, mazeSeed);
+  phase = 'maze';
+  transitionTimer = 0;
+  hintTimer = 0;
+  hintPath = [];
+  particles.length = 0;
+  ripples.length = 0;
+
+  venus.x = TILE * 1.5;
+  venus.y = TILE * 1.5;
+  venus.z = 0;
+  venus.vz = 0;
+  venus.dir = 'down';
+  venus.resting = false;
+  venus.cheerTimer = 0;
+
+  mew.x = (MAZE_COLS - 1.5) * TILE;
+  mew.y = (MAZE_ROWS - 1.5) * TILE;
+  mew.dir = 'down';
+  mew.happyTimer = 0;
+
+  music.setScenePhase('maze');
+  if (started) {
+    showDialogue(
+      'Sailor Venus',
+      '¡Mew nos espera al final del laberinto! Si necesitas ayuda pulsa H (Luz de Mew).',
+      4.5
+    );
+  }
+  updateHud();
+}
+
+function enterSanctuary() {
+  phase = 'sanctuary';
+  transitionTimer = 0;
+  particles.length = 0;
+  ripples.length = 0;
+
+  venus.x = 560;
+  venus.y = 635;
+  venus.z = 0;
+  venus.vz = 0;
+  venus.dir = 'down';
+  venus.resting = false;
+  venus.cheerTimer = 1.4;
+
+  mew.x = 515;
+  mew.y = 605;
+  mew.happyTimer = 1.6;
+
+  caramelo.x = 455;
+  caramelo.y = 555;
+  caramelo.state = 'idle';
+  caramelo.barkTimer = 1.1;
+
+  cam.x = venus.x - viewW / 2;
+  cam.y = venus.y - viewH / 2;
+
+  music.setScenePhase('sanctuary');
+  showDialogue(
+    'Mew ✨',
+    '¡Bienvenida al Santuario Celeste! Mira, ahí está Caramelo frente a su casita.',
+    5.5
+  );
+  updateHud();
+}
+
+// ================= INTERACCIONES Y DIALOGOS =================
+
+function showDialogue(speaker, text, duration = 4.5) {
+  dialogue.speaker = speaker;
+  dialogue.text = text;
+  dialogue.timer = duration;
+  const box = document.getElementById('sanctuary-dialogue');
+  const spEl = document.getElementById('sanctuary-speaker');
+  const txEl = document.getElementById('sanctuary-dialogue-text');
+  if (spEl) spEl.textContent = speaker;
+  if (txEl) txEl.textContent = text;
+  if (box) box.classList.toggle('visible', Boolean(text));
+}
+
+function updateDialogue(dt) {
+  if (dialogue.timer > 0) {
+    dialogue.timer -= dt;
+    if (dialogue.timer <= 0) {
+      dialogue.timer = 0;
+      const box = document.getElementById('sanctuary-dialogue');
+      if (box) box.classList.remove('visible');
+    }
+  }
+}
+
+function spawnBurst(x, y, z, color, count = 10, symbol = 'spark') {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TAU + Math.random() * 0.4;
+    const sp = 28 + Math.random() * 55;
+    particles.push({
+      x,
+      y,
+      z: z + 10,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp * 0.65,
+      vz: 45 + Math.random() * 75,
+      life: 0.75 + Math.random() * 0.5,
+      color,
+      symbol,
+    });
+  }
+}
+
+function triggerJump() {
+  if (!started || phase === 'transition') return;
+  if (venus.resting) venus.resting = false;
+  if (venus.z <= 0.5) {
+    venus.vz = 285;
+    venus.z = 1;
+    music.playJumpSfx();
+    spawnBurst(venus.x, venus.y, 0, '#bae6fd', 6, 'dot');
+    if (phase === 'sanctuary') {
+      mew.happyTimer = Math.max(mew.happyTimer, 0.8);
+    }
+  }
+}
+
+function triggerInteract() {
+  if (!started) return;
+  if (phase === 'maze') {
+    showHint();
+    return;
+  }
+  if (phase !== 'sanctuary') return;
+
+  const dCaramelo = Math.hypot(venus.x - caramelo.x, venus.y - caramelo.y);
+  const dMew = Math.hypot(venus.x - mew.x, venus.y - mew.y);
+
+  if (dCaramelo <= 125 && dCaramelo <= dMew + 25) {
+    venus.resting = false;
+    venus.cheerTimer = 0.9;
+    caramelo.state = 'bark';
+    caramelo.barkTimer = 1.4;
+    caramelo.facing = venus.x >= caramelo.x ? 1 : -1;
+    music.playBarkSfx();
+    spawnBurst(caramelo.x, caramelo.y - 12, 16, '#fb7185', 8, 'heart');
+    const msg = CARAMELO_MESSAGES[carameloMsgIdx % CARAMELO_MESSAGES.length];
+    carameloMsgIdx += 1;
+    showDialogue('Caramelo 🐶', msg, 4.5);
+  } else if (dMew <= 135) {
+    venus.resting = false;
+    venus.cheerTimer = 0.9;
+    mew.happyTimer = 1.6;
+    music.playHeartSfx();
+    spawnBurst(mew.x, mew.y, 20, '#f472b6', 10, 'star');
+    const msg = MEW_MESSAGES[mewMsgIdx % MEW_MESSAGES.length];
+    mewMsgIdx += 1;
+    showDialogue('Mew ✨', msg, 4.5);
+  } else {
+    venus.cheerTimer = 0.7;
+    music.playHeartSfx();
+    spawnBurst(venus.x, venus.y, 12, '#93c5fd', 7, 'star');
+    showDialogue('Sailor Venus', 'Acércate a Caramelo o a Mew para saludarlos~', 3.0);
+  }
+}
+
+function toggleRest() {
+  if (!started || phase !== 'sanctuary') return;
+  venus.resting = !venus.resting;
+  if (venus.resting) {
+    showDialogue('Sailor Venus', 'Qué paz se siente aquí... Caramelo y Mew descansan contigo.', 4.5);
+  } else {
+    showDialogue('Sailor Venus', '¡A seguir paseando por el santuario!', 2.2);
+  }
+  updateHud();
+}
+
+function showHint() {
+  if (!started || phase !== 'maze' || !mazeGrid) return;
+  const sx = Math.max(1, Math.min(MAZE_COLS - 2, Math.floor(venus.x / TILE)));
+  const sy = Math.max(1, Math.min(MAZE_ROWS - 2, Math.floor(venus.y / TILE)));
+  hintPath = findPathBfs(mazeGrid, [sx, sy], [MAZE_COLS - 2, MAZE_ROWS - 2]);
+  hintTimer = 5.5;
+  music.playHeartSfx();
+  showDialogue('Mew ✨', '¡Sigue mis estrellitas celestes hasta mí!', 3.2);
+}
+
+function cycleAtmosphere() {
+  atmosphereIdx = (atmosphereIdx + 1) % ATMOSPHERES.length;
+  updateHud();
+}
+
+function setStartOverlayVisible(visible) {
+  controlsModalOpen = visible;
+  const el = document.getElementById('sanctuary-start-overlay');
+  if (el) el.classList.toggle('hidden', !visible);
+}
+
+// ================= COLISIONES Y FISICA =================
+
+function isMazeWallAt(px, py) {
+  const r = 12;
+  const corners = [
+    [px - r, py - r * 0.7],
+    [px + r, py - r * 0.7],
+    [px - r, py + r * 0.5],
+    [px + r, py + r * 0.5],
+  ];
+  for (const [cx, cy] of corners) {
+    const gx = Math.floor(cx / TILE);
+    const gy = Math.floor(cy / TILE);
+    if (gx < 0 || gx >= MAZE_COLS || gy < 0 || gy >= MAZE_ROWS) return true;
+    if (mazeGrid[gy][gx] !== 0) return true;
+  }
+  return false;
+}
+
+function isSanctuaryBlocked(px, py) {
+  const rx = 10;
+  const ryTop = 10;
+  const ryBot = 4;
+  const corners = [
+    [px - rx, py - ryTop],
+    [px + rx, py - ryTop],
+    [px - rx, py + ryBot],
+    [px + rx, py + ryBot],
+  ];
+  for (const [cx, cy] of corners) {
+    const gx = Math.floor(cx / COL_TILE);
+    const gy = Math.floor(cy / COL_TILE);
+    if (gx < 0 || gx >= COL_COLS || gy < 0 || gy >= COL_ROWS) return true;
+    if (sanctuaryGrid[gy * COL_COLS + gx] === CELL_SOLID) return true;
+  }
+  return false;
+}
+
+function moveWithSlide(entity, dx, dy, blocker) {
+  if (!blocker(entity.x + dx, entity.y)) entity.x += dx;
+  if (!blocker(entity.x, entity.y + dy)) entity.y += dy;
+}
+
+function updateCamera(worldW, worldH, dt, smooth = 7) {
+  const targetX = worldW <= viewW
+    ? -(viewW - worldW) / 2
+    : Math.max(0, Math.min(worldW - viewW, venus.x - viewW / 2));
+  const targetY = worldH <= viewH
+    ? -(viewH - worldH) / 2
+    : Math.max(0, Math.min(worldH - viewH, venus.y - viewH / 2));
+
+  cam.x += (targetX - cam.x) * Math.min(1, dt * smooth);
+  cam.y += (targetY - cam.y) * Math.min(1, dt * smooth);
+}
+
+function stepWorld(dt) {
+  simTime += dt;
+  updateDialogue(dt);
+
+  // Antes de iniciar, solo animar suavemente el fondo para vista previa
+  if (!started) {
+    mew.animTime += dt;
+    if (phase === 'maze') updateCamera(MAZE_W, MAZE_H, dt, 10);
+    else {
+      stepSanctuaryMotes(dt);
+      updateCamera(SANC_W, SANC_H, dt, 10);
+    }
+    return;
+  }
+
+  let ix = touchVec.x;
+  let iy = touchVec.y;
+  if (keys.has('ArrowLeft') || keys.has('KeyA')) ix -= 1;
+  if (keys.has('ArrowRight') || keys.has('KeyD')) ix += 1;
+  if (keys.has('ArrowUp') || keys.has('KeyW')) iy -= 1;
+  if (keys.has('ArrowDown') || keys.has('KeyS')) iy += 1;
+
+  const mag = Math.hypot(ix, iy);
+  if (mag > 0.05) {
+    moveTarget = null;
+  } else if (moveTarget && !controlsModalOpen) {
+    const mdx = moveTarget.x - venus.x;
+    const mdy = moveTarget.y - venus.y;
+    const md = Math.hypot(mdx, mdy);
+    if (md > 8) {
+      ix = mdx / md;
+      iy = mdy / md;
+    } else {
+      moveTarget = null;
+    }
+  }
+  const moveMag = Math.hypot(ix, iy);
+  if (moveMag > 1) {
+    ix /= moveMag;
+    iy /= moveMag;
+  }
+
+  const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const speed = running ? 245 : 180;
+
+  if (phase === 'transition') {
+    transitionTimer += dt;
+    if (transitionTimer >= 1.45) enterSanctuary();
+    stepParticles(dt);
+    return;
+  }
+
+  if (moveMag > 0.05 && !controlsModalOpen) {
+    venus.resting = false;
+    venus.moving = true;
+    if (Math.abs(ix) > Math.abs(iy)) venus.dir = ix < 0 ? 'left' : 'right';
+    else venus.dir = iy < 0 ? 'up' : 'down';
+    const blocker = phase === 'maze' ? isMazeWallAt : isSanctuaryBlocked;
+    moveWithSlide(venus, ix * speed * dt, iy * speed * dt, blocker);
+    venus.animTime += dt * (running ? 1.35 : 1.0);
+  } else {
+    venus.moving = false;
+  }
+
+  if (venus.z > 0 || venus.vz !== 0) {
+    venus.z += venus.vz * dt;
+    venus.vz -= 780 * dt;
+    if (venus.z <= 0) {
+      venus.z = 0;
+      venus.vz = 0;
+      spawnBurst(venus.x, venus.y, 0, '#e0f2fe', 5, 'dot');
+      if (phase === 'maze') {
+        for (const p of mazeDecor.puddles) {
+          if (Math.hypot(venus.x - p.x, venus.y - p.y) < p.rx + 8) {
+            ripples.push({ x: venus.x, y: venus.y, r: 4, life: 0.7 });
+          }
+        }
+      }
+    }
+  }
+
+  if (venus.cheerTimer > 0) venus.cheerTimer = Math.max(0, venus.cheerTimer - dt);
+
+  if (phase === 'maze') {
+    if (hintTimer > 0) hintTimer = Math.max(0, hintTimer - dt);
+    mew.animTime += dt;
+    if (Math.hypot(venus.x - mew.x, venus.y - mew.y) < 44) {
+      phase = 'transition';
+      transitionTimer = 0;
+      mew.happyTimer = 2.0;
+      venus.cheerTimer = 2.0;
+      music.playMeetMewSfx();
+      spawnBurst(mew.x, mew.y, 20, '#f472b6', 18, 'star');
+      showDialogue(
+        'Mew ✨',
+        '¡Lo lograste, Venus! Te estaba esperando. Ven, entremos juntos a nuestro lugar tranquilo~',
+        3.2
+      );
+      updateHud();
+    }
+    updateCamera(MAZE_W, MAZE_H, dt, 8);
+  }
+
+  if (phase === 'sanctuary') {
+    stepSanctuaryCompanions(dt);
+    stepSanctuaryMotes(dt);
+    updateCamera(SANC_W, SANC_H, dt, 6);
+  }
+
+  stepParticles(dt);
+}
+
+function stepSanctuaryCompanions(dt) {
+  mew.animTime += dt;
+  if (mew.happyTimer > 0) mew.happyTimer = Math.max(0, mew.happyTimer - dt);
+
+  const offsetX = venus.dir === 'right' ? -46 : venus.dir === 'left' ? 46 : -42;
+  const offsetY = venus.dir === 'up' ? 30 : -22;
+  const targetMewX = venus.x + offsetX + Math.sin(simTime * 1.4) * 10;
+  const targetMewY = venus.y + offsetY + Math.cos(simTime * 1.1) * 6;
+  const mdx = targetMewX - mew.x;
+  const mdy = targetMewY - mew.y;
+  mew.x += mdx * Math.min(1, dt * 2.8);
+  mew.y += mdy * Math.min(1, dt * 2.8);
+  mew.dir = Math.abs(mdx) > 3 ? (mdx > 0 ? 'right' : 'left') : 'down';
+
+  caramelo.animTime += dt;
+  if (caramelo.barkTimer > 0) {
+    caramelo.barkTimer -= dt;
+    caramelo.state = 'bark';
+    return;
+  }
+
+  const distVenus = Math.hypot(venus.x - caramelo.x, venus.y - caramelo.y);
+
+  if (venus.resting) {
+    const restSpotX = Math.max(48, venus.x - 48);
+    const restSpotY = venus.y + 6;
+    const dSpot = Math.hypot(restSpotX - caramelo.x, restSpotY - caramelo.y);
+    if (dSpot > 18) {
+      const ang = Math.atan2(restSpotY - caramelo.y, restSpotX - caramelo.x);
+      caramelo.x += Math.cos(ang) * 95 * dt;
+      caramelo.y += Math.sin(ang) * 95 * dt;
+      caramelo.facing = Math.cos(ang) >= 0 ? 1 : -1;
+      caramelo.state = 'walk';
+    } else {
+      caramelo.state = 'sleep';
+    }
+    return;
+  }
+
+  if (distVenus < 155 && distVenus > 56) {
+    const ang = Math.atan2(venus.y - caramelo.y, venus.x - caramelo.x);
+    const nx = caramelo.x + Math.cos(ang) * 112 * dt;
+    const ny = caramelo.y + Math.sin(ang) * 112 * dt;
+    if (!isSanctuaryBlocked(nx, ny)) {
+      caramelo.x = nx;
+      caramelo.y = ny;
+    }
+    caramelo.facing = venus.x >= caramelo.x ? 1 : -1;
+    caramelo.state = distVenus > 95 ? 'run' : 'walk';
+  } else if (distVenus <= 56) {
+    caramelo.facing = venus.x >= caramelo.x ? 1 : -1;
+    caramelo.state = 'idle';
+  } else {
+    caramelo.stateTimer -= dt;
+    if (caramelo.stateTimer <= 0) {
+      if (caramelo.state === 'idle' || caramelo.state === 'sleep') {
+        const angle = Math.random() * TAU;
+        const rad = 35 + Math.random() * 90;
+        caramelo.targetX = caramelo.homeX + Math.cos(angle) * rad;
+        caramelo.targetY = caramelo.homeY + 25 + Math.sin(angle) * (rad * 0.55);
+        caramelo.state = 'walk';
+        caramelo.stateTimer = 2.6 + Math.random() * 2.2;
+      } else {
+        caramelo.state = Math.random() < 0.35 ? 'sleep' : 'idle';
+        caramelo.stateTimer = 2.8 + Math.random() * 3.0;
+      }
+    }
+    if (caramelo.state === 'walk') {
+      const dx = caramelo.targetX - caramelo.x;
+      const dy = caramelo.targetY - caramelo.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 6) {
+        const vx = (dx / d) * 62 * dt;
+        const vy = (dy / d) * 62 * dt;
+        if (!isSanctuaryBlocked(caramelo.x + vx, caramelo.y + vy)) {
+          caramelo.x += vx;
+          caramelo.y += vy;
+          caramelo.facing = vx >= 0 ? 1 : -1;
+        } else {
+          caramelo.state = 'idle';
+        }
+      } else {
+        caramelo.state = 'idle';
+      }
+    }
+  }
+}
+
+function stepSanctuaryMotes(dt) {
+  for (const m of worldDecor.ambientMotes) {
+    m.x += (m.vx + Math.sin(simTime + m.phase) * 14) * dt;
+    m.y += m.vy * dt;
+    if (m.y > SANC_H) {
+      m.y = 95;
+      m.x = (m.x + 210) % SANC_W;
+    }
+    if (m.x < 0) m.x += SANC_W;
+    if (m.x > SANC_W) m.x -= SANC_W;
+  }
+}
+
+function stepParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z = Math.max(0, p.z + p.vz * dt);
+    p.vz -= 160 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i];
+    r.r += 34 * dt;
+    r.life -= dt;
+    if (r.life <= 0) ripples.splice(i, 1);
+  }
+}
+
+// ================= RENDERIZADO (CAPA 1 VISUAL + OPCIONAL CAPA 2 DEBUG) =================
+
+function render() {
+  if (!ctx) return;
+  ctx.clearRect(0, 0, viewW, viewH);
+
+  if (phase === 'maze' || phase === 'transition') {
+    renderMaze();
+  } else {
+    renderSanctuary();
+  }
+
+  if (phase === 'transition') {
+    const t = Math.min(1, transitionTimer / 1.45);
+    const alpha = t < 0.7 ? t / 0.7 : 1;
+    const grad = ctx.createRadialGradient(viewW / 2, viewH / 2, 20, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.75);
+    grad.addColorStop(0, `rgba(255, 240, 252, ${alpha})`);
+    grad.addColorStop(1, `rgba(186, 230, 253, ${alpha})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, viewW, viewH);
+  }
+}
+
+function renderMaze() {
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  ctx.save();
+  ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
+
+  for (let y = 0; y < MAZE_ROWS; y++) {
+    for (let x = 0; x < MAZE_COLS; x++) {
+      if (mazeGrid[y][x] === 0) {
+        const px = x * TILE;
+        const py = y * TILE;
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#23354f' : '#263a56';
+        ctx.fillRect(px, py, TILE, TILE);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.05)';
+        ctx.fillRect(px + 6, py + 6, TILE - 12, TILE - 12);
+      }
+    }
+  }
+
+  const gx = (MAZE_COLS - 1.5) * TILE;
+  const gy = (MAZE_ROWS - 1.5) * TILE;
+  const aura = ctx.createRadialGradient(gx, gy, 6, gx, gy, 88);
+  aura.addColorStop(0, 'rgba(244, 114, 182, 0.55)');
+  aura.addColorStop(0.55, 'rgba(125, 211, 252, 0.28)');
+  aura.addColorStop(1, 'rgba(125, 211, 252, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(gx, gy, 88, 0, TAU);
+  ctx.fill();
+
+  for (const p of mazeDecor.puddles) {
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, p.rx, p.ry, 0, 0, TAU);
+    ctx.fill();
+  }
+
+  for (const r of ripples) {
+    ctx.strokeStyle = `rgba(186, 230, 253, ${r.life})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(r.x, r.y, r.r, r.r * 0.65, 0, 0, TAU);
+    ctx.stroke();
+  }
+
+  if (hintTimer > 0 && hintPath.length > 1) {
+    const fade = Math.min(1, hintTimer);
+    for (let i = 1; i < hintPath.length; i++) {
+      const [hx, hy] = hintPath[i];
+      const cx = (hx + 0.5) * TILE;
+      const cy = (hy + 0.5) * TILE;
+      const pulse = 0.55 + 0.45 * Math.sin(simTime * 5 - i * 0.5);
+      ctx.fillStyle = `rgba(249, 168, 212, ${0.72 * fade * pulse})`;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5 + pulse * 2.5, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  const drawables = [];
+  for (let y = 0; y < MAZE_ROWS; y++) {
+    for (let x = 0; x < MAZE_COLS; x++) {
+      if (mazeGrid[y][x] === 1) {
+        drawables.push({
+          sortY: (y + 1) * TILE,
+          draw: () => drawHedgeTile(x * TILE, y * TILE),
+        });
+      }
+    }
+  }
+
+  for (const l of mazeDecor.lanterns) {
+    drawables.push({ sortY: l.y + 8, draw: () => drawLantern(l.x, l.y, true) });
+  }
+  drawables.push({ sortY: mew.y, draw: drawMewEntity });
+  drawables.push({ sortY: venus.y, draw: drawVenusEntity });
+  drawables.sort((a, b) => a.sortY - b.sortY);
+  for (const d of drawables) d.draw();
+
+  const petSpec = SPRITE_DATA.sakuraPetals;
+  for (const f of mazeDecor.flowers) {
+    drawSpriteFrame('sakuraPetals', petSpec, f.frame, f.x, f.y, 0.48, false, 'center');
+  }
+
+  drawParticles();
+  ctx.restore();
+}
+
+function drawHedgeTile(px, py) {
+  ctx.fillStyle = 'rgba(7, 12, 24, 0.35)';
+  ctx.fillRect(px + 2, py + TILE - 4, TILE - 4, 8);
+  ctx.fillStyle = '#14532d';
+  ctx.fillRect(px + 1, py + 12, TILE - 2, TILE - 12);
+  ctx.fillStyle = '#1e7845';
+  ctx.fillRect(px + 1, py + 2, TILE - 2, TILE - 18);
+  ctx.fillStyle = '#2da360';
+  ctx.fillRect(px + 5, py + 5, TILE - 10, 10);
+}
+
+function renderSanctuary() {
+  const atmo = ATMOSPHERES[atmosphereIdx];
+
+  // Fondo exterior celeste por si el viewport excede el mundo
+  ctx.fillStyle = atmo === 'night' ? '#090d24' : atmo === 'sunset' ? '#4c1d95' : '#86efac';
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  ctx.save();
+  ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
+
+  // === CAPA 1: ELEMENTOS VISUALES DEL SANTUARIO ===
+  drawSanctuarySky(atmo);
+
+  const grassGrad = ctx.createLinearGradient(0, 136, 0, SANC_H);
+  if (atmo === 'day') {
+    grassGrad.addColorStop(0, '#86efac');
+    grassGrad.addColorStop(0.5, '#6ee7b7');
+    grassGrad.addColorStop(1, '#4ade80');
+  } else if (atmo === 'sunset') {
+    grassGrad.addColorStop(0, '#78b36b');
+    grassGrad.addColorStop(1, '#4d7c59');
+  } else {
+    grassGrad.addColorStop(0, '#1e3a4c');
+    grassGrad.addColorStop(1, '#152c3b');
+  }
+  ctx.fillStyle = grassGrad;
+  ctx.fillRect(0, 136, SANC_W, SANC_H - 136);
+
+  // Sendero suave de piedra blanca hacia la casita de Caramelo y hacia el muelle
+  ctx.strokeStyle = atmo === 'night' ? 'rgba(186, 230, 253, 0.25)' : 'rgba(255, 255, 255, 0.56)';
+  ctx.lineWidth = 46;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(220, 610);
+  ctx.quadraticCurveTo(500, 565, 780, 660);
+  ctx.stroke();
+
+  // Manta acogedora de descanso junto al lago y cerezo
+  ctx.fillStyle = '#fbcfe8';
+  ctx.fillRect(590, 515, 74, 48);
+  ctx.strokeStyle = '#f472b6';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(590, 515, 74, 48);
+
+  drawSanctuaryLake(atmo);
+  drawDock();
+
+  // Flores pixel-art en la pradera
+  const petSpec = SPRITE_DATA.sakuraPetals;
+  for (const f of worldDecor.flowers) {
+    const sway = Math.sin(simTime * 2 + f.phase) * 1.2;
+    drawSpriteFrame('sakuraPetals', petSpec, f.frame, f.x + sway, f.y, f.scale, false, 'center');
+  }
+
+  // Entidades ordenadas por Y (permite pasar detras de la copa de los cerezos y la casita)
+  const drawables = [];
+
+  drawables.push({
+    sortY: DOGHOUSE.y - 6,
+    draw: () => {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+      ctx.beginPath();
+      ctx.ellipse(DOGHOUSE.x + 36, DOGHOUSE.y - 4, 68, 16, 0, 0, TAU);
+      ctx.fill();
+      drawFullSprite('doghouse', DOGHOUSE.x, DOGHOUSE.y, 1);
+    },
+  });
+
+  const treeSpec = SPRITE_DATA.sakuraTree;
+  for (const t of TREES) {
+    drawables.push({
+      sortY: t.y - 4,
+      draw: () => {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(t.x, t.y - 2, 74, 22, 0, 0, TAU);
+        ctx.fill();
+        const fIdx = Math.floor(simTime * 7 + t.phase) % treeSpec.frames;
+        drawSpriteFrame('sakuraTree', treeSpec, fIdx, t.x, t.y, 1.15, false, 'bottom');
+      },
+    });
+  }
+
+  for (const l of LANTERNS) {
+    drawables.push({ sortY: l.y + 4, draw: () => drawLantern(l.x, l.y, atmo !== 'day') });
+  }
+
+  drawables.push({ sortY: caramelo.y, draw: drawCarameloEntity });
+  drawables.push({ sortY: mew.y, draw: drawMewEntity });
+  drawables.push({ sortY: venus.y, draw: drawVenusEntity });
+
+  drawables.sort((a, b) => a.sortY - b.sortY);
+  for (const d of drawables) d.draw();
+
+  // Hojas / flores pixel-art cayendo o luciernagas de noche
+  for (const m of worldDecor.ambientMotes) {
+    if (atmo === 'night') {
+      const glow = 0.45 + 0.55 * Math.sin(simTime * 3.2 + m.phase);
+      ctx.fillStyle = `rgba(253, 224, 71, ${glow})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 2.8, 0, TAU);
+      ctx.fill();
+    } else {
+      ctx.save();
+      ctx.translate(Math.round(m.x), Math.round(m.y));
+      ctx.rotate(simTime * m.spin + m.phase);
+      drawSpriteFrame('sakuraPetals', petSpec, m.frame, 0, 0, m.scale, false, 'center');
+      ctx.restore();
+    }
+  }
+
+  drawParticles();
+
+  // === CAPA 2 (DEBUG OPCIONAL CON TECLA G): GRILLA INVISIBLE DE SECCIONES PEQUENAS ===
+  if (debugCollision) {
+    drawCollisionDebugLayer();
+  }
+
+  ctx.restore();
+}
+
+function drawCollisionDebugLayer() {
+  for (let gy = 0; gy < COL_ROWS; gy++) {
+    for (let gx = 0; gx < COL_COLS; gx++) {
+      const v = sanctuaryGrid[gy * COL_COLS + gx];
+      if (v === CELL_SOLID) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
+        ctx.fillRect(gx * COL_TILE, gy * COL_TILE, COL_TILE, COL_TILE);
+      } else if (v === CELL_DOCK) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.fillRect(gx * COL_TILE, gy * COL_TILE, COL_TILE, COL_TILE);
+      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.strokeRect(gx * COL_TILE, gy * COL_TILE, COL_TILE, COL_TILE);
+    }
+  }
+}
+
+function drawSanctuarySky(atmo) {
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 150);
+  if (atmo === 'day') {
+    skyGrad.addColorStop(0, '#7dd3fc');
+    skyGrad.addColorStop(1, '#e0f2fe');
+  } else if (atmo === 'sunset') {
+    skyGrad.addColorStop(0, '#4c1d95');
+    skyGrad.addColorStop(0.55, '#db2777');
+    skyGrad.addColorStop(1, '#fdba74');
+  } else {
+    skyGrad.addColorStop(0, '#090d24');
+    skyGrad.addColorStop(1, '#1e293b');
+  }
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, SANC_W, 150);
+
+  if (atmo === 'night') {
+    for (let i = 0; i < 55; i++) {
+      const sx = (i * 197) % SANC_W;
+      const sy = 10 + ((i * 53) % 110);
+      const tw = 0.4 + 0.6 * Math.sin(simTime * 2.5 + i);
+      ctx.fillStyle = `rgba(255, 255, 255, ${tw})`;
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+  } else {
+    ctx.fillStyle = atmo === 'day' ? 'rgba(255,255,255,0.85)' : 'rgba(254,215,170,0.55)';
+    for (let i = 0; i < 7; i++) {
+      const cx = ((i * 240 + simTime * 10) % (SANC_W + 160)) - 80;
+      const cy = 42 + (i % 2) * 28;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24, 0, TAU);
+      ctx.arc(cx + 22, cy - 6, 20, 0, TAU);
+      ctx.arc(cx + 42, cy + 2, 18, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  ctx.fillStyle = atmo === 'day' ? '#93c5fd' : atmo === 'sunset' ? '#7c3aed' : '#1e1b4b';
+  ctx.beginPath();
+  ctx.moveTo(0, 145);
+  ctx.lineTo(200, 92);
+  ctx.lineTo(420, 138);
+  ctx.lineTo(680, 84);
+  ctx.lineTo(950, 134);
+  ctx.lineTo(1200, 88);
+  ctx.lineTo(SANC_W, 136);
+  ctx.lineTo(SANC_W, 150);
+  ctx.lineTo(0, 150);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawSanctuaryLake(atmo) {
+  ctx.fillStyle = atmo === 'night' ? '#334155' : '#fef3c7';
+  ctx.beginPath();
+  ctx.ellipse(LAKE.cx, LAKE.cy, LAKE.rx + 14, LAKE.ry + 14, 0, 0, TAU);
+  ctx.fill();
+
+  const waterGrad = ctx.createLinearGradient(LAKE.cx - 220, LAKE.cy - 200, LAKE.cx + 200, LAKE.cy + 200);
+  if (atmo === 'day') {
+    waterGrad.addColorStop(0, '#38bdf8');
+    waterGrad.addColorStop(1, '#0284c7');
+  } else if (atmo === 'sunset') {
+    waterGrad.addColorStop(0, '#f472b6');
+    waterGrad.addColorStop(0.5, '#fb923c');
+    waterGrad.addColorStop(1, '#4f46e5');
+  } else {
+    waterGrad.addColorStop(0, '#0f172a');
+    waterGrad.addColorStop(1, '#1e3a8a');
+  }
+  ctx.fillStyle = waterGrad;
+  ctx.beginPath();
+  ctx.ellipse(LAKE.cx, LAKE.cy, LAKE.rx, LAKE.ry, 0, 0, TAU);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 12; i++) {
+    const ry = LAKE.cy - 170 + i * 30;
+    const rx = LAKE.cx - 170 + ((i * 67) % 240) + Math.sin(simTime * 1.5 + i) * 14;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry);
+    ctx.lineTo(rx + 36, ry);
+    ctx.stroke();
+  }
+
+  for (const l of worldDecor.lilies) {
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.ellipse(l.x, l.y, 16, 10, 0, 0.25, TAU - 0.25);
+    ctx.fill();
+    if (l.lotus) {
+      ctx.fillStyle = '#fbcfe8';
+      ctx.beginPath();
+      ctx.arc(l.x + 2, l.y - 3, 5, 0, TAU);
+      ctx.fill();
+    }
+  }
+}
+
+function drawDock() {
+  ctx.fillStyle = '#78350f';
+  for (const px of [788, 900, 1012]) {
+    ctx.fillRect(px, DOCK.y1 - 4, 10, 18);
+  }
+  ctx.fillStyle = '#b45309';
+  ctx.fillRect(DOCK.x0, DOCK.y0, DOCK.x1 - DOCK.x0, DOCK.y1 - DOCK.y0);
+  ctx.fillStyle = '#d97706';
+  for (let x = DOCK.x0 + 4; x < DOCK.x1 - 12; x += 18) {
+    ctx.fillRect(x, DOCK.y0 + 3, 14, DOCK.y1 - DOCK.y0 - 6);
+  }
+}
+
+function drawLantern(x, y, lit) {
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(x - 4, y - 28, 8, 28);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(x - 9, y - 38, 18, 12);
+  ctx.fillStyle = lit ? '#fde047' : '#cbd5e1';
+  ctx.fillRect(x - 5, y - 35, 10, 7);
+  if (lit) {
+    const glow = ctx.createRadialGradient(x, y - 32, 2, x, y - 32, 48);
+    glow.addColorStop(0, 'rgba(253, 224, 71, 0.42)');
+    glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y - 32, 48, 0, TAU);
+    ctx.fill();
+  }
+}
+
+function drawVenusEntity() {
+  const spec = SPRITE_DATA.venus;
+  const shadowScale = Math.max(0.55, 1 - venus.z / 130);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(venus.x, venus.y + 1, 14 * shadowScale, 6 * shadowScale, 0, 0, TAU);
+  ctx.fill();
+
+  let seq = spec.anims.idle_down;
+  let flip = false;
+  let speed = 8;
+
+  if (venus.cheerTimer > 0) {
+    seq = spec.anims.cheer;
+    speed = 6;
+  } else if (venus.z > 2) {
+    seq = spec.anims.jump;
+    speed = 5;
+  } else if (venus.resting) {
+    seq = spec.anims.rest;
+  } else if (venus.moving) {
+    if (venus.dir === 'down') seq = spec.anims.walk_down;
+    else if (venus.dir === 'up') seq = spec.anims.walk_up;
+    else {
+      seq = spec.anims.walk_left;
+      flip = venus.dir === 'right';
+    }
+  } else if (venus.dir === 'down') seq = spec.anims.idle_down;
+  else if (venus.dir === 'up') seq = spec.anims.idle_up;
+  else {
+    seq = spec.anims.idle_left;
+    flip = venus.dir === 'right';
+  }
+
+  const idx = seq[Math.floor((venus.moving ? venus.animTime : simTime) * speed) % seq.length];
+  drawSpriteFrame('venus', spec, idx, venus.x, venus.y - venus.z, 1.35, flip, 'bottom');
+}
+
+function drawMewEntity() {
+  const spec = SPRITE_DATA.mew;
+  const bob = Math.sin(simTime * 3.2) * 5;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(mew.x, mew.y + 3, 12, 5, 0, 0, TAU);
+  ctx.fill();
+
+  let seq = spec.anims.float_down;
+  let flip = false;
+  if (mew.happyTimer > 0) seq = spec.anims.happy;
+  else if (mew.dir === 'left' || mew.dir === 'right') {
+    seq = spec.anims.float_side;
+    flip = mew.dir === 'right';
+  }
+
+  const idx = seq[Math.floor(mew.animTime * 6) % seq.length];
+  drawSpriteFrame('mew', spec, idx, mew.x, mew.y - 12 + bob, 1.45, flip, 'bottom');
+
+  if (phase === 'maze') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✨ Mew', mew.x, mew.y - 54 + bob);
+    ctx.textAlign = 'left';
+  }
+}
+
+function drawCarameloEntity() {
+  const spec = SPRITE_DATA.puppy;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(caramelo.x, caramelo.y + 1, 22, 7, 0, 0, TAU);
+  ctx.fill();
+
+  const seq = spec.anims[caramelo.state] || spec.anims.idle;
+  const fps = caramelo.state === 'run' ? 9 : caramelo.state === 'sleep' ? 2 : 6;
+  const idx = seq[Math.floor(caramelo.animTime * fps) % seq.length];
+  drawSpriteFrame('puppy', spec, idx, caramelo.x, caramelo.y, 0.85, caramelo.facing < 0, 'bottom');
+
+  if (caramelo.state === 'sleep') {
+    const zOff = (simTime * 14) % 18;
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
+    ctx.fillText('zZz', caramelo.x + 14, caramelo.y - 34 - zOff);
+  } else if (caramelo.state === 'bark') {
+    ctx.fillStyle = '#fef08a';
+    ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+    ctx.fillText('¡Guau!', caramelo.x + 14, caramelo.y - 44);
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const alpha = Math.max(0, Math.min(1, p.life));
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = alpha;
+    const py = p.y - p.z;
+    if (p.symbol === 'heart') {
+      ctx.font = '14px sans-serif';
+      ctx.fillText('♥', p.x - 5, py);
+    } else if (p.symbol === 'star') {
+      ctx.font = '14px sans-serif';
+      ctx.fillText('✦', p.x - 5, py);
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, py, 3, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ================= BUCLE PRINCIPAL Y UI =================
+
+function loop(now) {
+  if (!active) return;
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+  lastNow = now;
+  stepWorld(dt);
+  render();
+  rafId = requestAnimationFrame(loop);
+}
+
+function updateHud() {
+  const phaseEl = document.getElementById('sanctuary-phase-label');
+  const atmoBtn = document.getElementById('sanctuary-atmo-btn');
+  const hintBtn = document.getElementById('sanctuary-hint-btn');
+  const restBtn = document.getElementById('sanctuary-rest-btn');
+  const greetBtn = document.getElementById('sanctuary-greet-btn');
+
+  if (phaseEl) {
+    phaseEl.textContent =
+      phase === 'sanctuary'
+        ? '🌸 Santuario Celeste · Mew & Caramelo'
+        : '✦ Laberinto Encantado · Busca a Mew';
+  }
+  if (atmoBtn) {
+    atmoBtn.textContent = ATMO_LABELS[ATMOSPHERES[atmosphereIdx]];
+    atmoBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
+  }
+  if (hintBtn) hintBtn.style.display = phase === 'maze' ? 'inline-flex' : 'none';
+  if (restBtn) {
+    restBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
+    restBtn.textContent = venus.resting ? '🌸 Levantarme (C)' : '🌸 Descansar (C)';
+  }
+  if (greetBtn) greetBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
+}
+
+function syncAudioUi(s) {
+  const playBtn = document.getElementById('sanctuary-audio-play-btn');
+  const muteBtn = document.getElementById('sanctuary-mute-btn');
+  const sfxBtn = document.getElementById('sanctuary-sfx-btn');
+  const moodSel = document.getElementById('sanctuary-mood-select');
+  if (playBtn) playBtn.textContent = s.playing ? '⏸ Música' : '▶ Música';
+  if (muteBtn) muteBtn.textContent = s.muted ? '🔇' : '🔊';
+  if (sfxBtn) sfxBtn.textContent = s.sfxEnabled ? '✨ Efectos: ON' : '✨ Efectos: OFF';
+  if (moodSel && moodSel.value !== s.mood) moodSel.value = s.mood;
+}
+
+function bindEvents() {
+  canvas = document.getElementById('sanctuary-canvas');
+  if (!canvas || canvas.dataset.bound) return;
+  canvas.dataset.bound = '1';
+  ctx = canvas.getContext('2d');
+
+  if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
+    resizeObserver = new ResizeObserver(() => syncCanvasSize());
+    resizeObserver.observe(canvas.parentElement);
+  }
+  window.addEventListener('resize', syncCanvasSize);
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!active || !started) return;
+    const rect = canvas.getBoundingClientRect();
+    const wx = ((e.clientX - rect.left) / rect.width) * viewW + cam.x;
+    const wy = ((e.clientY - rect.top) / rect.height) * viewH + cam.y;
+    if (phase === 'sanctuary') {
+      if (Math.hypot(wx - caramelo.x, wy - (caramelo.y - 20)) < 48 ||
+          Math.hypot(wx - mew.x, wy - (mew.y - 16)) < 42) {
+        triggerInteract();
+        return;
+      }
+    }
+    moveTarget = { x: wx, y: wy };
+    spawnBurst(wx, wy, 4, '#bae6fd', 4, 'dot');
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!active) return;
+    if (e.target.closest('input,select,textarea')) return;
+
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+      e.preventDefault();
+      if (e.target.closest('button')) e.target.blur();
+    }
+
+    if (!started) {
+      if (e.code === 'Enter' || e.code === 'Space') startGame();
+      return;
+    }
+
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+      keys.add(e.code);
+    }
+    if (e.code === 'Space' || e.code === 'KeyZ') triggerJump();
+    if (e.code === 'KeyE') triggerInteract();
+    if (e.code === 'KeyC') toggleRest();
+    if (e.code === 'KeyH') showHint();
+    if (e.code === 'KeyT' && phase === 'sanctuary') cycleAtmosphere();
+    if (e.code === 'KeyP') music.toggle();
+    if (e.code === 'KeyG' && phase === 'sanctuary') {
+      debugCollision = !debugCollision;
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    if (active && e.code === 'Space' && !e.target.closest('input,select,textarea')) {
+      e.preventDefault();
+    }
+    keys.delete(e.code);
+  });
+
+  document.querySelectorAll('[data-dpad]').forEach((btn) => {
+    const dir = btn.dataset.dpad;
+    const setVec = (on) => {
+      if (!started) return;
+      if (!on) {
+        touchVec.x = 0;
+        touchVec.y = 0;
+        return;
+      }
+      touchVec.x = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+      touchVec.y = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    };
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); setVec(true); });
+    btn.addEventListener('pointerup', () => setVec(false));
+    btn.addEventListener('pointerleave', () => setVec(false));
+    btn.addEventListener('pointercancel', () => setVec(false));
+  });
+
+  music.onStateChange(syncAudioUi);
+}
+
+// ================= EXPORTS PUBLICOS =================
+
+export function show(visible) {
+  active = visible;
+  if (visible) {
+    loadSprites();
+    bindEvents();
+    syncCanvasSize();
+    if (!mazeGrid) resetToMaze(false);
+    setStartOverlayVisible(!started);
+    lastNow = performance.now();
+    if (!rafId) rafId = requestAnimationFrame(loop);
+    updateHud();
+  } else {
+    keys.clear();
+    touchVec.x = 0;
+    touchVec.y = 0;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    music.pause();
+  }
+}
+
+export function startGame() {
+  started = true;
+  setStartOverlayVisible(false);
+  music.start();
+  if (phase === 'maze') {
+    showDialogue(
+      'Sailor Venus',
+      '¡Mew nos espera al final del laberinto! Si necesitas ayuda pulsa H (Luz de Mew).',
+      4.5
+    );
+  }
+  updateHud();
+}
+
+export function toggleControlsOverlay() {
+  if (!started) return;
+  setStartOverlayVisible(!controlsModalOpen);
+}
+
+export function restartMaze() {
+  started = true;
+  setStartOverlayVisible(false);
+  music.start();
+  resetToMaze(true);
+}
+
+export function jump() { triggerJump(); }
+export function interact() { triggerInteract(); }
+export function rest() { toggleRest(); }
+export function hint() { showHint(); }
+export function nextAtmosphere() { cycleAtmosphere(); }
+export function toggleDebugCollision() { debugCollision = !debugCollision; }
+export function toggleMusic() { music.toggle(); }
+export function toggleMute() { music.toggleMute(); }
+export function toggleSfx() { music.toggleSfx(); }
+export function setMusicMood(mood) { music.setMood(mood); }
+
+export function capture() {
+  if (!canvas) return;
+  const a = document.createElement('a');
+  a.download = phase === 'sanctuary' ? 'santuario-celeste.png' : 'laberinto-de-mew.png';
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+}
