@@ -7,3 +7,5 @@
 - [0003 — Tercera escena «Spread Your Wings» y reproductor ASCII compartido](0003-escena-lago.md): aceptada.
 
 - [0004 — Escena interactiva «Sunset Bridge» en trama halftone](0004-sunset-bridge.md): aceptada.
+
+- [0005 — Escena interactiva «El Jardín de Mew y Caramelo»](0005-santuario-celeste.md): aceptada.

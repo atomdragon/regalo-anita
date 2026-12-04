@@ -2,6 +2,10 @@
 
 Proyecto interactivo que integra animaciones en arte ASCII con música sincronizada y visor de código en tiempo real, disponible tanto en **Python (Pygame)** como en **Web (HTML5 Canvas + Video + Audio)**.
 
+5. **🌸 El Jardín de Mew y Caramelo (Vista Web Interactivo 2.5D)**:
+   - Aventúrate con **Sailor Venus** por un laberinto encantado (caminar en 8 direcciones, saltar con `Espacio` y guía opcional *Luz de Mew*) hasta encontrar a **Mew** en la salida.
+   - Cruza al **Santuario Celeste**: pradera amplia con árboles de cerezo, lago reflectante con muelle, la casita de **Caramelo**, selector de momento del día (Mañana, Atardecer, Noche estrellada), interacciones con Mew y Caramelo (`E`), modo descanso (`C`), controles táctiles para móvil y música ambiental tranquila sintetizada offline.
+
 ---
 
 ## 🌟 Animaciones Incluidas
@@ -28,6 +32,10 @@ Proyecto interactivo que integra animaciones en arte ASCII con música sincroniz
    - Música sincronizada (*Under Pressure* · Queen & David Bowie) en bucle mientras la escena está activa, con pausa, silencio y línea de tiempo en Web.
    - Sol interactivo en ejes X e Y (clic y arrastre) con cielo dinámico, estrellas titilantes, balizas en torres, tráfico y lancha en el agua.
    - Ajuste dinámico del tamaño de celda (`4px`–`16px`), pausa, avance cuadro a cuadro y captura PNG.
+
+5. **🌸 El Jardín de Mew y Caramelo (Vista Web Interactivo 2.5D)**:
+   - Aventúrate con **Sailor Venus** por un laberinto encantado (caminar en 8 direcciones, saltar con `Espacio` y guía opcional *Luz de Mew*) hasta encontrar a **Mew** en la salida.
+   - Cruza al **Santuario Celeste**: pradera amplia con árboles de cerezo, lago reflectante con muelle, la casita de **Caramelo**, selector de momento del día (Mañana, Atardecer, Noche estrellada), interacciones con Mew y Caramelo (`E`), modo descanso (`C`), controles táctiles para móvil y música ambiental tranquila sintetizada offline.
 
 ---
 
@@ -66,16 +74,29 @@ Luego abre tu navegador en: [http://localhost:8080/index.html](http://localhost:
   ./venv/bin/python sunset_bridge.py
   ```
 
+5. **🌸 El Jardín de Mew y Caramelo (Vista Web Interactivo 2.5D)**:
+   - Aventúrate con **Sailor Venus** por un laberinto encantado (caminar en 8 direcciones, saltar con `Espacio` y guía opcional *Luz de Mew*) hasta encontrar a **Mew** en la salida.
+   - Cruza al **Santuario Celeste**: pradera amplia con árboles de cerezo, lago reflectante con muelle, la casita de **Caramelo**, selector de momento del día (Mañana, Atardecer, Noche estrellada), interacciones con Mew y Caramelo (`E`), modo descanso (`C`), controles táctiles para móvil y música ambiental tranquila sintetizada offline.
+
 ---
 
 ## ⌨️ Atajos de Teclado (Versión Web)
 
 | Tecla | Acción |
-|---|---|
+|5. **🌸 El Jardín de Mew y Caramelo (Vista Web Interactivo 2.5D)**:
+   - Aventúrate con **Sailor Venus** por un laberinto encantado (caminar en 8 direcciones, saltar con `Espacio` y guía opcional *Luz de Mew*) hasta encontrar a **Mew** en la salida.
+   - Cruza al **Santuario Celeste**: pradera amplia con árboles de cerezo, lago reflectante con muelle, la casita de **Caramelo**, selector de momento del día (Mañana, Atardecer, Noche estrellada), interacciones con Mew y Caramelo (`E`), modo descanso (`C`), controles táctiles para móvil y música ambiental tranquila sintetizada offline.
+
+---|5. **🌸 El Jardín de Mew y Caramelo (Vista Web Interactivo 2.5D)**:
+   - Aventúrate con **Sailor Venus** por un laberinto encantado (caminar en 8 direcciones, saltar con `Espacio` y guía opcional *Luz de Mew*) hasta encontrar a **Mew** en la salida.
+   - Cruza al **Santuario Celeste**: pradera amplia con árboles de cerezo, lago reflectante con muelle, la casita de **Caramelo**, selector de momento del día (Mañana, Atardecer, Noche estrellada), interacciones con Mew y Caramelo (`E`), modo descanso (`C`), controles táctiles para móvil y música ambiental tranquila sintetizada offline.
+
+---|
 | `1` | Cambiar a Árbol de Navidad 3D |
 | `2` | Cambiar a Animación de Hachiware (Chiikawa) |
 | `3` | Cambiar a Spread Your Wings (Lago ASCII) |
 | `4` | Cambiar a Sunset Bridge Halftone |
+| `5` | Cambiar a El Jardín de Mew y Caramelo |
 | `M` | Abrir / Cerrar Menú Selector Visual |
 | `Espacio` | Pausar / Reanudar animación |
 | `F` | Pantalla Completa |
