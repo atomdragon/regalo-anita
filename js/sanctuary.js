@@ -1,8 +1,8 @@
 // Escena interactiva 2.5D: Pantalla completa, controles iniciales y doble capa de colision
 // Ver: docs/decisions/0005-santuario-celeste.md
 
-import { SPRITE_DATA } from './sprite-data.js?v=20261203-2';
-import * as music from './ambient-music.js?v=20261203-1';
+import { SPRITE_DATA } from './sprite-data.js?v=20261204-1';
+import * as music from './ambient-music.js?v=20261204-1';
 
 const TAU = Math.PI * 2;
 
@@ -23,10 +23,13 @@ export const COL_ROWS = SANC_H / COL_TILE; // 45 secciones
 export const CELL_FREE = 0;
 export const CELL_SOLID = 1;
 export const CELL_DOCK = 2;
+export const CELL_WATER = 3;
 
-const LAKE = { cx: 1135, cy: 745, rx: 310, ry: 255 };
-const DOCK = { x0: 768, y0: 624, x1: 1032, y1: 696 };
+const LAKE = { cx: 1090, cy: 720, rx: 330, ry: 275 };
+const ISLAND = { cx: 1235, cy: 760, rx: 118, ry: 94 };
+const DOCK = { x0: 768, y0: 624, x1: 960, y1: 696 };
 const DOGHOUSE = { x: 380, y: 505 }; // ancla inferior centrada de doghouse_caramelo.png
+const DOGHOUSE_CIELO = { x: 1235, y: 745 }; // nueva casita celeste de Cielo en la isla del lago
 
 const TREES = [
   { x: 250, y: 310, phase: 0 },
@@ -63,6 +66,13 @@ const CARAMELO_MESSAGES = [
   'Caramelo te trajo una ramita imaginaria y pide caricias.',
   '¡Guau, guau! Caramelo quiere correr contigo junto al lago.',
   'Caramelo cuida su letrero con mucho orgullo.',
+];
+
+const CIELO_MESSAGES = [
+  '¡Aquí estás, gorda! Cielo da saltitos felices en su nueva isla.',
+  'Cielo («gorda») olfatea las flores junto a su casita celeste.',
+  '¡Guau~! A Cielo le encantó verte cruzar nadando el lago.',
+  'Cielo mueve su colita esponjosa mientras mira las ondas del agua.',
 ];
 
 // ================= UTILIDADES DE LABERINTO Y COLISION (exportadas para tests) =================
@@ -200,7 +210,7 @@ export function buildSanctuaryCollisionGrid() {
   markWorldRect(0, 0, 24, SANC_H, CELL_SOLID);
   markWorldRect(SANC_W - 24, 0, SANC_W, SANC_H, CELL_SOLID);
 
-  // Lago eliptico (secciones dentro de la elipse)
+  // Lago eliptico nadable (secciones dentro de la elipse)
   for (let gy = 0; gy < COL_ROWS; gy++) {
     for (let gx = 0; gx < COL_COLS; gx++) {
       const cx = (gx + 0.5) * COL_TILE;
@@ -208,18 +218,31 @@ export function buildSanctuaryCollisionGrid() {
       const dx = (cx - LAKE.cx) / LAKE.rx;
       const dy = (cy - LAKE.cy) / LAKE.ry;
       if (dx * dx + dy * dy < 0.96) {
-        setCell(gx, gy, CELL_SOLID);
+        setCell(gx, gy, CELL_WATER);
+      }
+      // Isla secreta de Cielo en la parte lejana del lago (caminable)
+      const idx = (cx - ISLAND.cx) / ISLAND.rx;
+      const idy = (cy - ISLAND.cy) / ISLAND.ry;
+      if (idx * idx + idy * idy < 0.92) {
+        setCell(gx, gy, CELL_FREE);
       }
     }
   }
 
-  // Muelle de madera: sobrescribe el agua para permitir caminar encima
+  // Reafirmar bordes del mapa como solidos para no salir nadando fuera
+  markWorldRect(0, SANC_H - 24, SANC_W, SANC_H, CELL_SOLID);
+  markWorldRect(SANC_W - 24, 0, SANC_W, SANC_H, CELL_SOLID);
+
+  // Muelle de madera: sobrescribe el agua para caminar seco sobre la orilla
   markWorldRect(DOCK.x0, DOCK.y0, DOCK.x1, DOCK.y1, CELL_DOCK);
 
   // Casita de Caramelo + letrero (solo huella de base, permitiendo pasar por detras del tejado)
-  // Ancla de imagen 212x105 centrada en DOGHOUSE.x, pie en DOGHOUSE.y
-  markWorldRect(DOGHOUSE.x - 102, DOGHOUSE.y - 28, DOGHOUSE.x - 36, DOGHOUSE.y - 2, CELL_SOLID); // letrero
-  markWorldRect(DOGHOUSE.x - 24, DOGHOUSE.y - 42, DOGHOUSE.x + 102, DOGHOUSE.y - 2, CELL_SOLID); // casita
+  markWorldRect(DOGHOUSE.x - 102, DOGHOUSE.y - 28, DOGHOUSE.x - 36, DOGHOUSE.y - 2, CELL_SOLID);
+  markWorldRect(DOGHOUSE.x - 24, DOGHOUSE.y - 42, DOGHOUSE.x + 102, DOGHOUSE.y - 2, CELL_SOLID);
+
+  // Nueva casita de Cielo + letrero en la isla del lago
+  markWorldRect(DOGHOUSE_CIELO.x - 92, DOGHOUSE_CIELO.y - 28, DOGHOUSE_CIELO.x - 30, DOGHOUSE_CIELO.y - 2, CELL_SOLID);
+  markWorldRect(DOGHOUSE_CIELO.x - 20, DOGHOUSE_CIELO.y - 42, DOGHOUSE_CIELO.x + 96, DOGHOUSE_CIELO.y - 2, CELL_SOLID);
 
   // Base de cada tronco de cerezo (deja libre la copa superior para efecto 2.5D)
   for (const t of TREES) {
@@ -270,6 +293,7 @@ let transitionTimer = 0;
 let atmosphereIdx = 0;
 let mewMsgIdx = 0;
 let carameloMsgIdx = 0;
+let cieloMsgIdx = 0;
 
 let cam = { x: 0, y: 0 };
 
@@ -281,6 +305,8 @@ const venus = {
   dir: 'down',
   moving: false,
   resting: false,
+  swimming: false,
+  swimWakeTimer: 0,
   cheerTimer: 0,
   animTime: 0,
 };
@@ -307,8 +333,24 @@ const caramelo = {
   targetY: 560,
 };
 
+const cielo = {
+  discovered: false,
+  homeX: 1245,
+  homeY: 790,
+  x: 1245,
+  y: 790,
+  facing: -1,
+  state: 'idle1',
+  stateTimer: 0,
+  jumpTimer: 0,
+  animTime: 0,
+  targetX: 1230,
+  targetY: 795,
+};
+
 const particles = [];
 const ripples = [];
+const splashes = [];
 const worldDecor = buildSanctuaryDecor();
 
 let dialogue = {
@@ -327,9 +369,13 @@ function loadSprites() {
     ['portrait', SPRITE_DATA.venus.portrait],
     ['mew', SPRITE_DATA.mew.src],
     ['puppy', SPRITE_DATA.puppy.src],
+    ['cielo', SPRITE_DATA.cielo.src],
     ['sakuraTree', SPRITE_DATA.sakuraTree.src],
     ['doghouse', SPRITE_DATA.doghouse.src],
+    ['doghouseCielo', SPRITE_DATA.doghouseCielo.src],
     ['sakuraPetals', SPRITE_DATA.sakuraPetals.src],
+    ['waterRipples', SPRITE_DATA.waterRipples.src],
+    ['waterSplash', SPRITE_DATA.waterSplash.src],
   ];
   for (const [key, src] of toLoad) {
     const img = new Image();
@@ -443,13 +489,12 @@ function buildSanctuaryDecor() {
     });
   }
 
-  // Nenufares en el lago
+  // Nenufares en el lago (fuera del muelle y fuera de la isla de Cielo)
   const lilies = [
-    { x: 965, y: 585, lotus: true },
-    { x: 1085, y: 745, lotus: false },
-    { x: 1215, y: 615, lotus: true },
-    { x: 1245, y: 810, lotus: false },
-    { x: 955, y: 835, lotus: true },
+    { x: 925, y: 555, lotus: true },
+    { x: 1025, y: 805, lotus: false },
+    { x: 1125, y: 545, lotus: true },
+    { x: 895, y: 810, lotus: true },
   ];
 
   // Petalos sakura cayendo y luciernagas
@@ -515,6 +560,7 @@ function enterSanctuary() {
   venus.vz = 0;
   venus.dir = 'down';
   venus.resting = false;
+  venus.swimming = false;
   venus.cheerTimer = 1.4;
 
   mew.x = 515;
@@ -526,14 +572,21 @@ function enterSanctuary() {
   caramelo.state = 'idle';
   caramelo.barkTimer = 1.1;
 
+  cielo.discovered = false;
+  cielo.x = cielo.homeX;
+  cielo.y = cielo.homeY;
+  cielo.state = 'idle1';
+  cielo.jumpTimer = 0;
+  splashes.length = 0;
+
   cam.x = venus.x - viewW / 2;
   cam.y = venus.y - viewH / 2;
 
   music.setScenePhase('sanctuary');
   showDialogue(
     'Mew ✨',
-    '¡Bienvenida al Santuario Celeste! Mira, ahí está Caramelo frente a su casita.',
-    5.5
+    '¡Bienvenida al Santuario Celeste! Ahí está Caramelo, y puedes nadar por el lago para descubrir quién vive en la isla.',
+    6.0
   );
   updateHud();
 }
@@ -604,9 +657,21 @@ function triggerInteract() {
   if (phase !== 'sanctuary') return;
 
   const dCaramelo = Math.hypot(venus.x - caramelo.x, venus.y - caramelo.y);
+  const dCielo = cielo.discovered ? Math.hypot(venus.x - cielo.x, venus.y - cielo.y) : Infinity;
   const dMew = Math.hypot(venus.x - mew.x, venus.y - mew.y);
 
-  if (dCaramelo <= 125 && dCaramelo <= dMew + 25) {
+  if (dCielo <= 125 && dCielo <= dCaramelo && dCielo <= dMew + 25) {
+    venus.resting = false;
+    venus.cheerTimer = 0.9;
+    cielo.state = 'jump';
+    cielo.jumpTimer = 1.2;
+    cielo.facing = venus.x >= cielo.x ? 1 : -1;
+    music.playBarkSfx();
+    spawnBurst(cielo.x, cielo.y - 10, 14, '#f472b6', 9, 'heart');
+    const msg = CIELO_MESSAGES[cieloMsgIdx % CIELO_MESSAGES.length];
+    cieloMsgIdx += 1;
+    showDialogue('Sailor Venus 💕', msg, 4.6);
+  } else if (dCaramelo <= 125 && dCaramelo <= dMew + 25) {
     venus.resting = false;
     venus.cheerTimer = 0.9;
     caramelo.state = 'bark';
@@ -683,6 +748,18 @@ function isMazeWallAt(px, py) {
     if (mazeGrid[gy][gx] !== 0) return true;
   }
   return false;
+}
+
+function getSanctuaryCellAt(px, py) {
+  const gx = Math.floor(px / COL_TILE);
+  const gy = Math.floor(py / COL_TILE);
+  if (gx < 0 || gx >= COL_COLS || gy < 0 || gy >= COL_ROWS) return CELL_SOLID;
+  return sanctuaryGrid[gy * COL_COLS + gx];
+}
+
+function spawnWaterSplash(x, y) {
+  splashes.push({ x, y, animTime: 0, frameCount: SPRITE_DATA.waterSplash.frames });
+  music.playSplashSfx();
 }
 
 function isSanctuaryBlocked(px, py) {
@@ -764,7 +841,8 @@ function stepWorld(dt) {
   }
 
   const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const speed = running ? 245 : 180;
+  const baseSpeed = venus.swimming ? 132 : 180;
+  const speed = running ? baseSpeed * 1.32 : baseSpeed;
 
   if (phase === 'transition') {
     transitionTimer += dt;
@@ -781,8 +859,30 @@ function stepWorld(dt) {
     const blocker = phase === 'maze' ? isMazeWallAt : isSanctuaryBlocked;
     moveWithSlide(venus, ix * speed * dt, iy * speed * dt, blocker);
     venus.animTime += dt * (running ? 1.35 : 1.0);
+    if (venus.swimming) {
+      venus.swimWakeTimer -= dt;
+      if (venus.swimWakeTimer <= 0) {
+        venus.swimWakeTimer = 0.22;
+        ripples.push({ x: venus.x, y: venus.y - 2, r: 5, life: 0.75 });
+      }
+    }
   } else {
     venus.moving = false;
+  }
+
+  // Detectar entrada/salida al agua en el Santuario
+  if (phase === 'sanctuary') {
+    const cellNow = getSanctuaryCellAt(venus.x, venus.y);
+    const shouldSwim = venus.z <= 2 && cellNow === CELL_WATER;
+    if (shouldSwim !== venus.swimming) {
+      venus.swimming = shouldSwim;
+      if (venus.z <= 2) {
+        spawnWaterSplash(venus.x, venus.y);
+      }
+    }
+    if (venus.swimming && venus.resting) venus.resting = false;
+  } else {
+    venus.swimming = false;
   }
 
   if (venus.z > 0 || venus.vz !== 0) {
@@ -791,7 +891,12 @@ function stepWorld(dt) {
     if (venus.z <= 0) {
       venus.z = 0;
       venus.vz = 0;
-      spawnBurst(venus.x, venus.y, 0, '#e0f2fe', 5, 'dot');
+      if (phase === 'sanctuary' && getSanctuaryCellAt(venus.x, venus.y) === CELL_WATER) {
+        venus.swimming = true;
+        spawnWaterSplash(venus.x, venus.y);
+      } else {
+        spawnBurst(venus.x, venus.y, 0, '#e0f2fe', 5, 'dot');
+      }
       if (phase === 'maze') {
         for (const p of mazeDecor.puddles) {
           if (Math.hypot(venus.x - p.x, venus.y - p.y) < p.rx + 8) {
@@ -919,6 +1024,100 @@ function stepSanctuaryCompanions(dt) {
       }
     }
   }
+
+  stepCieloCompanion(dt);
+}
+
+function stepCieloCompanion(dt) {
+  cielo.animTime += dt;
+  const distToIsland = Math.hypot(venus.x - ISLAND.cx, venus.y - ISLAND.cy);
+
+  if (!cielo.discovered) {
+    if (distToIsland < 175) {
+      cielo.discovered = true;
+      cielo.state = 'jump';
+      cielo.jumpTimer = 1.8;
+      venus.cheerTimer = 1.5;
+      cielo.facing = venus.x >= cielo.x ? 1 : -1;
+      music.playDiscoverSfx();
+      spawnBurst(cielo.x, cielo.y - 12, 18, '#f472b6', 14, 'heart');
+      spawnBurst(DOGHOUSE_CIELO.x, DOGHOUSE_CIELO.y - 30, 24, '#bae6fd', 12, 'star');
+      showDialogue(
+        'Sailor Venus 💕',
+        '¡Aquí estás, gorda! 💕 ¡Descubriste a Cielo y su nueva casita celeste en la isla!',
+        6.0
+      );
+      updateHud();
+    }
+    return;
+  }
+
+  if (cielo.jumpTimer > 0) {
+    cielo.jumpTimer -= dt;
+    cielo.state = 'jump';
+    return;
+  }
+
+  const distVenus = Math.hypot(venus.x - cielo.x, venus.y - cielo.y);
+  if (venus.resting && distVenus < 180) {
+    cielo.facing = venus.x >= cielo.x ? 1 : -1;
+    cielo.state = 'sit';
+    return;
+  }
+
+  if (distVenus < 140 && distVenus > 46 && getSanctuaryCellAt(venus.x, venus.y) === CELL_FREE) {
+    const ang = Math.atan2(venus.y - cielo.y, venus.x - cielo.x);
+    const nx = cielo.x + Math.cos(ang) * 95 * dt;
+    const ny = cielo.y + Math.sin(ang) * 95 * dt;
+    if (!isSanctuaryBlocked(nx, ny) && getSanctuaryCellAt(nx, ny) === CELL_FREE) {
+      cielo.x = nx;
+      cielo.y = ny;
+    }
+    cielo.facing = venus.x >= cielo.x ? 1 : -1;
+    cielo.state = distVenus > 85 ? 'run' : 'walk';
+    return;
+  }
+
+  cielo.stateTimer -= dt;
+  if (cielo.stateTimer <= 0) {
+    const pick = Math.random();
+    if (pick < 0.38) {
+      const ang = Math.random() * TAU;
+      cielo.targetX = ISLAND.cx + Math.cos(ang) * 65;
+      cielo.targetY = ISLAND.cy + 25 + Math.sin(ang) * 42;
+      cielo.state = Math.random() < 0.5 ? 'sniff_walk' : 'walk';
+      cielo.stateTimer = 2.4 + Math.random() * 1.8;
+    } else if (pick < 0.65) {
+      cielo.state = 'sniff';
+      cielo.stateTimer = 2.0 + Math.random() * 1.5;
+    } else if (pick < 0.85) {
+      cielo.state = Math.random() < 0.5 ? 'idle1' : 'idle2';
+      cielo.stateTimer = 2.2 + Math.random() * 2.0;
+    } else {
+      cielo.state = 'sit';
+      cielo.stateTimer = 2.5 + Math.random() * 2.0;
+    }
+  }
+
+  if (cielo.state === 'walk' || cielo.state === 'sniff_walk') {
+    const dx = cielo.targetX - cielo.x;
+    const dy = cielo.targetY - cielo.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 6) {
+      const sp = cielo.state === 'sniff_walk' ? 42 : 58;
+      const vx = (dx / d) * sp * dt;
+      const vy = (dy / d) * sp * dt;
+      if (!isSanctuaryBlocked(cielo.x + vx, cielo.y + vy) && getSanctuaryCellAt(cielo.x + vx, cielo.y + vy) === CELL_FREE) {
+        cielo.x += vx;
+        cielo.y += vy;
+        cielo.facing = vx >= 0 ? 1 : -1;
+      } else {
+        cielo.state = 'sniff';
+      }
+    } else {
+      cielo.state = 'idle2';
+    }
+  }
 }
 
 function stepSanctuaryMotes(dt) {
@@ -949,6 +1148,12 @@ function stepParticles(dt) {
     r.r += 34 * dt;
     r.life -= dt;
     if (r.life <= 0) ripples.splice(i, 1);
+  }
+  for (let i = splashes.length - 1; i >= 0; i--) {
+    splashes[i].animTime += dt * 16;
+    if (splashes[i].animTime >= splashes[i].frameCount) {
+      splashes.splice(i, 1);
+    }
   }
 }
 
@@ -1120,7 +1325,17 @@ function renderSanctuary() {
   ctx.strokeRect(590, 515, 74, 48);
 
   drawSanctuaryLake(atmo);
+  drawSanctuaryIsland(atmo);
   drawDock();
+
+  // Ondas de nado en el agua
+  for (const r of ripples) {
+    ctx.strokeStyle = `rgba(224, 242, 254, ${Math.max(0, r.life)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(r.x, r.y, r.r, r.r * 0.55, 0, 0, TAU);
+    ctx.stroke();
+  }
 
   // Flores pixel-art en la pradera
   const petSpec = SPRITE_DATA.sakuraPetals;
@@ -1163,11 +1378,31 @@ function renderSanctuary() {
   }
 
   drawables.push({ sortY: caramelo.y, draw: drawCarameloEntity });
+  if (cielo.discovered) {
+    drawables.push({
+      sortY: DOGHOUSE_CIELO.y - 6,
+      draw: () => {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(DOGHOUSE_CIELO.x + 30, DOGHOUSE_CIELO.y - 4, 66, 15, 0, 0, TAU);
+        ctx.fill();
+        drawFullSprite('doghouseCielo', DOGHOUSE_CIELO.x, DOGHOUSE_CIELO.y, 1);
+      },
+    });
+    drawables.push({ sortY: cielo.y, draw: drawCieloEntity });
+  }
   drawables.push({ sortY: mew.y, draw: drawMewEntity });
   drawables.push({ sortY: venus.y, draw: drawVenusEntity });
 
   drawables.sort((a, b) => a.sortY - b.sortY);
   for (const d of drawables) d.draw();
+
+  // Splashes de agua animados encima del agua
+  const spSpec = SPRITE_DATA.waterSplash;
+  for (const s of splashes) {
+    const f = Math.min(spSpec.frames - 1, Math.floor(s.animTime));
+    drawSpriteFrame('waterSplash', spSpec, f, s.x, s.y + 8, 1.0, false, 'bottom');
+  }
 
   // Hojas / flores pixel-art cayendo o luciernagas de noche
   for (const m of worldDecor.ambientMotes) {
@@ -1204,7 +1439,10 @@ function drawCollisionDebugLayer() {
         ctx.fillStyle = 'rgba(239, 68, 68, 0.34)';
         ctx.fillRect(gx * COL_TILE, gy * COL_TILE, COL_TILE, COL_TILE);
       } else if (v === CELL_DOCK) {
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.36)';
+        ctx.fillRect(gx * COL_TILE, gy * COL_TILE, COL_TILE, COL_TILE);
+      } else if (v === CELL_WATER) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.30)';
         ctx.fillRect(gx * COL_TILE, gy * COL_TILE, COL_TILE, COL_TILE);
       }
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
@@ -1288,6 +1526,37 @@ function drawSanctuaryLake(atmo) {
   ctx.ellipse(LAKE.cx, LAKE.cy, LAKE.rx, LAKE.ry, 0, 0, TAU);
   ctx.fill();
 
+  // Textura animada de movimiento de agua (12 cuadros de Fishing GIF)
+  const ripImg = images.waterRipples;
+  const ripSpec = SPRITE_DATA.waterRipples;
+  if (ripImg && ripImg.complete && ripImg.naturalWidth > 0) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(LAKE.cx, LAKE.cy, LAKE.rx - 2, LAKE.ry - 2, 0, 0, TAU);
+    ctx.clip();
+    const fIdx = Math.floor(simTime * 5) % ripSpec.frames;
+    const sx = fIdx * ripSpec.cellW;
+    const drift = (simTime * 14) % ripSpec.cellW;
+    ctx.globalAlpha = atmo === 'night' ? 0.32 : atmo === 'sunset' ? 0.42 : 0.65;
+    ctx.imageSmoothingEnabled = false;
+    for (let wy = LAKE.cy - LAKE.ry; wy < LAKE.cy + LAKE.ry; wy += ripSpec.cellH) {
+      for (let wx = LAKE.cx - LAKE.rx - ripSpec.cellW; wx < LAKE.cx + LAKE.rx + ripSpec.cellW; wx += ripSpec.cellW) {
+        ctx.drawImage(
+          ripImg,
+          sx,
+          0,
+          ripSpec.cellW,
+          ripSpec.cellH,
+          Math.round(wx + drift),
+          Math.round(wy),
+          ripSpec.cellW,
+          ripSpec.cellH
+        );
+      }
+    }
+    ctx.restore();
+  }
+
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
   ctx.lineWidth = 2;
   for (let i = 0; i < 12; i++) {
@@ -1313,9 +1582,41 @@ function drawSanctuaryLake(atmo) {
   }
 }
 
+function drawSanctuaryIsland(atmo) {
+  // Orilla arenosa de la isla secreta en el lago
+  ctx.fillStyle = atmo === 'night' ? '#475569' : '#fef3c7';
+  ctx.beginPath();
+  ctx.ellipse(ISLAND.cx, ISLAND.cy, ISLAND.rx + 10, ISLAND.ry + 10, 0, 0, TAU);
+  ctx.fill();
+
+  // Cesped de la isla
+  ctx.fillStyle = atmo === 'night' ? '#1e3a4c' : atmo === 'sunset' ? '#65a365' : '#6ee7b7';
+  ctx.beginPath();
+  ctx.ellipse(ISLAND.cx, ISLAND.cy, ISLAND.rx, ISLAND.ry, 0, 0, TAU);
+  ctx.fill();
+
+  // Antes del descubrimiento, brillan destellos invitando a nadar hasta la isla
+  if (!cielo.discovered) {
+    for (let i = 0; i < 5; i++) {
+      const a = simTime * 1.4 + i * (TAU / 5);
+      const sx = ISLAND.cx + Math.cos(a) * 44;
+      const sy = ISLAND.cy + Math.sin(a) * 28;
+      const alpha = 0.45 + 0.5 * Math.sin(simTime * 4 + i);
+      ctx.fillStyle = `rgba(253, 224, 71, ${alpha})`;
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('✦', sx - 6, sy);
+    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.font = 'bold 12px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✨ ¿Quién vive aquí?', ISLAND.cx, ISLAND.cy - 44);
+    ctx.textAlign = 'left';
+  }
+}
+
 function drawDock() {
   ctx.fillStyle = '#78350f';
-  for (const px of [788, 900, 1012]) {
+  for (const px of [788, 868, 944]) {
     ctx.fillRect(px, DOCK.y1 - 4, 10, 18);
   }
   ctx.fillStyle = '#b45309';
@@ -1346,6 +1647,37 @@ function drawLantern(x, y, lit) {
 
 function drawVenusEntity() {
   const spec = SPRITE_DATA.venus;
+
+  if (venus.swimming) {
+    const bob = Math.sin(simTime * 5.2) * 2.5;
+    const waterY = venus.y - 4 + bob;
+    // Aro de agua en la cintura
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.88)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(venus.x, waterY + 2, 18 + Math.sin(simTime * 4) * 2, 7, 0, 0, TAU);
+    ctx.stroke();
+
+    let seq = spec.anims.swim_down;
+    let flip = false;
+    if (venus.dir === 'up') seq = spec.anims.swim_up;
+    else if (venus.dir === 'left' || venus.dir === 'right') {
+      seq = spec.anims.swim_side;
+      flip = venus.dir === 'right';
+    }
+    const fps = venus.moving ? 6 : 2.5;
+    const idx = seq[Math.floor((venus.moving ? venus.animTime : simTime) * fps) % seq.length];
+
+    // Recortar mitad inferior bajo el agua para efecto de nado real
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(venus.x - 42, waterY - 72, 84, 72);
+    ctx.clip();
+    drawSpriteFrame('venus', spec, idx, venus.x, venus.y + 18 + bob, 1.35, flip, 'bottom');
+    ctx.restore();
+    return;
+  }
+
   const shadowScale = Math.max(0.55, 1 - venus.z / 130);
   ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
   ctx.beginPath();
@@ -1432,6 +1764,25 @@ function drawCarameloEntity() {
     ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
     ctx.fillText('¡Guau!', caramelo.x + 14, caramelo.y - 44);
   }
+}
+
+function drawCieloEntity() {
+  const spec = SPRITE_DATA.cielo;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(cielo.x, cielo.y + 1, 20, 7, 0, 0, TAU);
+  ctx.fill();
+
+  const seq = spec.anims[cielo.state] || spec.anims.idle1;
+  const fps = cielo.state === 'run' || cielo.state === 'jump' ? 11 : 7;
+  const idx = seq[Math.floor(cielo.animTime * fps) % seq.length];
+  drawSpriteFrame('cielo', spec, idx, cielo.x, cielo.y, 1.15, cielo.facing < 0, 'bottom');
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Cielo ("gorda")', cielo.x, cielo.y - 46);
+  ctx.textAlign = 'left';
 }
 
 function drawParticles() {
@@ -1521,6 +1872,7 @@ function bindEvents() {
     const wy = ((e.clientY - rect.top) / rect.height) * viewH + cam.y;
     if (phase === 'sanctuary') {
       if (Math.hypot(wx - caramelo.x, wy - (caramelo.y - 20)) < 48 ||
+          (cielo.discovered && Math.hypot(wx - cielo.x, wy - (cielo.y - 18)) < 48) ||
           Math.hypot(wx - mew.x, wy - (mew.y - 16)) < 42) {
         triggerInteract();
         return;

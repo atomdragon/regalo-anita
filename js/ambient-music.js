@@ -359,6 +359,53 @@ export function playHeartSfx() {
   });
 }
 
+export function playSplashSfx() {
+  if (!canPlaySfx()) return;
+  const now = ctx.currentTime;
+  const len = Math.floor(ctx.sampleRate * 0.28);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(1100, now);
+  filter.frequency.exponentialRampToValueAtTime(340, now + 0.25);
+  filter.Q.value = 1.4;
+
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.14, now + 0.025);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
+
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(masterGain);
+  src.start(now);
+
+  // Gotita suave
+  playTone(540, { type: 'sine', duration: 0.14, gain: 0.045, attack: 0.01, sendEcho: true, when: now + 0.04 });
+}
+
+export function playDiscoverSfx() {
+  if (!canPlaySfx()) return;
+  const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+  notes.forEach((hz, i) => {
+    playTone(hz, {
+      type: 'sine',
+      duration: 1.0,
+      gain: 0.085,
+      attack: 0.02,
+      sendEcho: true,
+      when: ctx.currentTime + i * 0.085,
+    });
+  });
+}
+
 export function getState() {
   return {
     playing,

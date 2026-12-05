@@ -3,7 +3,7 @@ import * as tree from './tree.js?v=20261201-1';
 import * as hachi from './hachiware.js?v=20261201-1';
 import * as lakeside from './lakeside.js?v=20261201-1';
 import * as bridge from './sunset-bridge.js?v=20261202-2';
-import * as sanctuary from './sanctuary.js?v=20261203-2';
+import * as sanctuary from './sanctuary.js?v=20261204-1';
 import { showTreeMusic } from './tree-music.js?v=20261201-1';
 
 let view = 'home';
