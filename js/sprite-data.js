@@ -5,7 +5,7 @@ export const SPRITE_DATA = {
     "portrait": "images/sprites/venus_portrait.png",
     "cellW": 44,
     "cellH": 46,
-    "frames": 21,
+    "frames": 27,
     "anims": {
       "idle_down": [
         0
@@ -45,6 +45,18 @@ export const SPRITE_DATA = {
       ],
       "rest": [
         20
+      ],
+      "swim_down": [
+        21,
+        22
+      ],
+      "swim_side": [
+        23,
+        24
+      ],
+      "swim_up": [
+        25,
+        26
       ]
     }
   },
@@ -121,6 +133,89 @@ export const SPRITE_DATA = {
       ]
     }
   },
+  "cielo": {
+    "src": "images/sprites/cielo.png",
+    "cellW": 64,
+    "cellH": 42,
+    "frames": 59,
+    "anims": {
+      "idle1": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "idle2": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "walk": [
+        10,
+        11,
+        12,
+        13,
+        14
+      ],
+      "run": [
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22
+      ],
+      "sit": [
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ],
+      "jump": [
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42
+      ],
+      "sniff": [
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50
+      ],
+      "sniff_walk": [
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58
+      ]
+    }
+  },
   "sakuraTree": {
     "src": "images/sprites/sakura_tree.png",
     "cellW": 209,
@@ -153,6 +248,11 @@ export const SPRITE_DATA = {
     "width": 212,
     "height": 105
   },
+  "doghouseCielo": {
+    "src": "images/sprites/doghouse_cielo.png",
+    "width": 188,
+    "height": 105
+  },
   "sakuraPetals": {
     "src": "images/sprites/sakura_petals.png",
     "cellW": 28,
@@ -170,5 +270,17 @@ export const SPRITE_DATA = {
       3,
       4
     ]
+  },
+  "waterRipples": {
+    "src": "images/sprites/water_ripples.png",
+    "cellW": 130,
+    "cellH": 80,
+    "frames": 12
+  },
+  "waterSplash": {
+    "src": "images/sprites/water_splash.png",
+    "cellW": 88,
+    "cellH": 56,
+    "frames": 10
   }
 };

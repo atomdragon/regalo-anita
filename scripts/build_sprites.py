@@ -178,6 +178,9 @@ def build_sailor_venus():
         "jump": [cell(8, 164, 205), cell(6, 205, 246)],
         "cheer": [cell(7, 164, 205), cell(8, 246, 287), cell(9, 246, 287, x_off=-1)],
         "rest": [cell(9, 164, 205)],
+        "swim_down": [cell(7, 287, 328), cell(10, 287, 328)],
+        "swim_side": [cell(6, 287, 328), cell(8, 287, 328)],
+        "swim_up": [cell(9, 287, 328), cell(10, 246, 287)],
     }
 
     cell_w, cell_h = 44, 46
@@ -394,9 +397,8 @@ def build_sakura_tree():
     }
 
 
-def draw_pixel_sign_caramelo() -> Image.Image:
-    """Dibuja un letrero de madera pixel-art con la palabra CARAMELO haciendo juego con la casita."""
-    # Fuente pixel-art 3x5 por letra para que quede nitida y compacta
+def draw_pixel_sign(word: str) -> Image.Image:
+    """Dibuja un letrero de madera pixel-art con el texto indicado haciendo juego con la casita."""
     FONT_3X5 = {
         "C": ["111", "100", "100", "100", "111"],
         "A": ["010", "101", "111", "101", "101"],
@@ -405,13 +407,13 @@ def draw_pixel_sign_caramelo() -> Image.Image:
         "E": ["111", "100", "110", "100", "111"],
         "L": ["100", "100", "100", "100", "111"],
         "O": ["111", "101", "101", "101", "111"],
+        "I": ["111", "010", "010", "010", "111"],
     }
-    word = "CARAMELO"
-    px = 2  # tamano de bloque pixel-art acorde a la casita escalada
-    text_w = len(word) * 4 - 1  # 31 bloques
-    board_w = text_w + 6        # 37 bloques
-    board_h = 11                # 11 bloques
-    post_h = 7                  # 7 bloques
+    px = 2
+    text_w = len(word) * 4 - 1
+    board_w = text_w + 6
+    board_h = 11
+    post_h = 7
 
     img_w = board_w * px
     img_h = (board_h + post_h) * px
@@ -424,7 +426,6 @@ def draw_pixel_sign_caramelo() -> Image.Image:
     TEXT_CREAM = (246, 240, 228, 255)
     TEXT_SHAD = (84, 54, 34, 255)
 
-    # Poste del letrero
     cx = board_w // 2
     for y in range(board_h - 1, board_h + post_h):
         grid[y, cx - 2] = INK
@@ -434,7 +435,6 @@ def draw_pixel_sign_caramelo() -> Image.Image:
         grid[y, cx + 2] = INK
     grid[board_h + post_h - 1, cx - 1 : cx + 2] = INK
 
-    # Tablon del letrero con borde oscuro y veta de madera
     for y in range(board_h):
         for x in range(board_w):
             if y in (0, board_h - 1) or x in (0, board_w - 1):
@@ -444,7 +444,6 @@ def draw_pixel_sign_caramelo() -> Image.Image:
             else:
                 grid[y, x] = WOOD_MID if (y % 3 != 0) else WOOD_DARK
 
-    # Dibujar CARAMELO centrado en pixel-art
     ox = 3
     oy = 3
     for i, ch in enumerate(word):
@@ -461,35 +460,155 @@ def draw_pixel_sign_caramelo() -> Image.Image:
     return small.resize((img_w, img_h), Image.Resampling.NEAREST)
 
 
-def build_doghouse_caramelo():
-    """Extrae la casita pixel-art limpia y la combina con el letrero 'CARAMELO'."""
+def build_doghouse(word: str, out_name: str, sky_roof: bool = False):
+    """Extrae la casita pixel-art limpia (opcionalmente tejado celeste) y letrero."""
     src = np.array(
         Image.open(
             SPRITE_DIR
             / "pixel-art-dog-house-building-for-8bit-game-on-white-background-vector.jpg"
         ).convert("RGB")
     )
-    # Separar solo la casita (x=335..1520, y=20..960), omitiendo el letrero original 'DOG'
     house_rgba = clean_white_jpg_crop(src[20:960, 335:1520], bg_thresh=228, strip_tiny=True)
-    # Escala nítida para la casita (~132x104 px)
+    if sky_roof:
+        arr = np.array(house_rgba)
+        rgb = arr[..., :3].astype(int)
+        r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+        roof = (arr[..., 3] > 0) & (r > 70) & (r > g * 1.72) & (r > b * 1.72)
+        arr[roof, 0] = np.clip(g[roof] * 0.78 + 18, 0, 255).astype(np.uint8)
+        arr[roof, 1] = np.clip(r[roof] * 0.95 + 32, 0, 255).astype(np.uint8)
+        arr[roof, 2] = np.clip(r[roof] * 1.35 + 48, 0, 255).astype(np.uint8)
+        house_rgba = Image.fromarray(arr, mode="RGBA")
+
     hw, hh = 132, 105
     house_small = house_rgba.resize((hw, hh), Image.Resampling.NEAREST)
 
-    sign_img = draw_pixel_sign_caramelo()
+    sign_img = draw_pixel_sign(word)
     gap = 6
     total_w = sign_img.width + gap + hw
     total_h = max(hh, sign_img.height + 12)
 
     out = Image.new("RGBA", (total_w, total_h), (0, 0, 0, 0))
-    # Colocar el letrero a la izquierda apoyado cerca del suelo de la casita
     out.paste(sign_img, (0, total_h - sign_img.height - 6), sign_img)
     out.paste(house_small, (sign_img.width + gap, total_h - hh), house_small)
-    out.save(OUT_IMG_DIR / "doghouse_caramelo.png")
+    out.save(OUT_IMG_DIR / out_name)
 
     return {
-        "src": "images/sprites/doghouse_caramelo.png",
+        "src": f"images/sprites/{out_name}",
         "width": total_w,
         "height": total_h,
+    }
+
+
+def build_cielo():
+    """Extrae las 8 animaciones GIF de Cielo ('gorda') a una tira transparente."""
+    gif_specs = [
+        ("idle1", "gH3wjQ.gif"),
+        ("idle2", "Kk3Xef.gif"),
+        ("walk", "fns51B.gif"),
+        ("run", "5ytrfx.gif"),
+        ("sit", "zmAu+z.gif"),
+        ("jump", "ComTUs.gif"),
+        ("sniff", "0SEvS6.gif"),
+        ("sniff_walk", "CCrAwA.gif"),
+    ]
+    cell_w, cell_h = 64, 42
+    ordered = []
+    anims = {}
+
+    for anim_name, fname in gif_specs:
+        gif = Image.open(OUT_IMG_DIR / fname)
+        raw_frames = []
+        for f in ImageSequence.Iterator(gif):
+            fr = np.array(f.convert("RGBA"))
+            # Si el GIF usa indice transparente/disposal, rellenar con gris de fondo antes del flood-fill
+            rgb = fr[..., :3].copy()
+            rgb[fr[..., 3] < 128] = fr[0, 0, :3]
+            raw_frames.append(rgb)
+        bg_color = raw_frames[0][0, 0].astype(int)
+
+        def is_gray(px):
+            return int(np.abs(px.astype(int) - bg_color).max()) <= 12
+
+        idxs = []
+        for rgb in raw_frames:
+            # Recortar y < 196 para omitir el texto inferior (IDLE, RUN, SNIFF, etc.)
+            top = rgb[:196]
+            bg_mask = flood_bg_mask(top, is_gray)
+            rgba = np.zeros((top.shape[0], top.shape[1], 4), dtype=np.uint8)
+            rgba[..., :3] = top
+            rgba[..., 3] = np.where(bg_mask, 0, 255)
+            im = Image.fromarray(rgba, mode="RGBA")
+            nw = max(1, int(round(im.width * 0.28)))
+            nh = max(1, int(round(im.height * 0.28)))
+            im = im.resize((nw, nh), Image.Resampling.NEAREST)
+            idxs.append(len(ordered))
+            ordered.append(crop_tight_and_place(im, cell_w, cell_h, align="bottom"))
+        anims[anim_name] = idxs
+
+    atlas = Image.new("RGBA", (cell_w * len(ordered), cell_h), (0, 0, 0, 0))
+    for i, im in enumerate(ordered):
+        atlas.paste(im, (i * cell_w, 0), im)
+    atlas.save(OUT_IMG_DIR / "cielo.png")
+
+    return {
+        "src": "images/sprites/cielo.png",
+        "cellW": cell_w,
+        "cellH": cell_h,
+        "frames": len(ordered),
+        "anims": anims,
+    }
+
+
+def build_water_assets():
+    """Extrae cuadros animados de agua y splash de los GIFs en images/sprites/."""
+    # 1. Textura animada de agua de Fishing-and-Gathering-Pixel-Art-RPG-Icons.gif (12 cuadros)
+    f_gif = Image.open(OUT_IMG_DIR / "Fishing-and-Gathering-Pixel-Art-RPG-Icons.gif")
+    f_frames = [np.array(f.convert("RGB")) for f in ImageSequence.Iterator(f_gif)]
+    w_cell, h_cell = 130, 80
+    water_atlas = Image.new("RGB", (w_cell * len(f_frames), h_cell))
+    base_blue = np.array([62, 117, 160], dtype=np.uint8)
+    for i, rgb in enumerate(f_frames):
+        patch = rgb[60:220, 150:410].copy()
+        # Quitar pequenos flotadores, ramas o pez purpura para dejar solo ondas limpias de agua
+        r, g, b = patch[..., 0].astype(int), patch[..., 1].astype(int), patch[..., 2].astype(int)
+        non_water = (b <= r + 14) | ((r > 95) & (b - g > 35))
+        patch[non_water] = base_blue
+        tile = Image.fromarray(patch, mode="RGB").resize(
+            (w_cell, h_cell), Image.Resampling.NEAREST
+        )
+        water_atlas.paste(tile, (i * w_cell, 0))
+    water_atlas.save(OUT_IMG_DIR / "water_ripples.png")
+
+    # 2. Splash animado de f0a30aff5df8550fe78664c46efc7ed3.gif (10 cuadros representativos)
+    sp_gif = Image.open(OUT_IMG_DIR / "f0a30aff5df8550fe78664c46efc7ed3.gif")
+    sp_frames = [np.array(f.convert("RGB")) for f in ImageSequence.Iterator(sp_gif)]
+    sample_indices = list(range(4, min(54, len(sp_frames)), 5))[:10]
+    sw, sh = 88, 56
+    splash_atlas = Image.new("RGBA", (sw * len(sample_indices), sh), (0, 0, 0, 0))
+
+    for idx, fi in enumerate(sample_indices):
+        crop = sp_frames[fi][180:910, 320:1580]
+        is_dark = crop.max(axis=-1) < 42
+        rgba = np.zeros((crop.shape[0], crop.shape[1], 4), dtype=np.uint8)
+        rgba[..., :3] = crop
+        rgba[..., 3] = np.where(is_dark, 0, 255)
+        im = Image.fromarray(rgba, mode="RGBA").resize((sw, sh), Image.Resampling.LANCZOS)
+        splash_atlas.paste(im, (idx * sw, 0), im)
+    splash_atlas.save(OUT_IMG_DIR / "water_splash.png")
+
+    return {
+        "ripples": {
+            "src": "images/sprites/water_ripples.png",
+            "cellW": w_cell,
+            "cellH": h_cell,
+            "frames": len(f_frames),
+        },
+        "splash": {
+            "src": "images/sprites/water_splash.png",
+            "cellW": sw,
+            "cellH": sh,
+            "frames": len(sample_indices),
+        },
     }
 
 
@@ -564,13 +683,18 @@ def build_sakura_petals():
 
 def main():
     OUT_IMG_DIR.mkdir(parents=True, exist_ok=True)
+    water = build_water_assets()
     data = {
         "venus": build_sailor_venus(),
         "mew": build_mew(),
         "puppy": build_puppy(),
+        "cielo": build_cielo(),
         "sakuraTree": build_sakura_tree(),
-        "doghouse": build_doghouse_caramelo(),
+        "doghouse": build_doghouse("CARAMELO", "doghouse_caramelo.png", sky_roof=False),
+        "doghouseCielo": build_doghouse("CIELO", "doghouse_cielo.png", sky_roof=True),
         "sakuraPetals": build_sakura_petals(),
+        "waterRipples": water["ripples"],
+        "waterSplash": water["splash"],
     }
     js_content = (
         "// Generado automaticamente por scripts/build_sprites.py\n"
