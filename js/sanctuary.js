@@ -25,11 +25,12 @@ export const CELL_SOLID = 1;
 export const CELL_DOCK = 2;
 export const CELL_WATER = 3;
 
-const LAKE = { cx: 1090, cy: 720, rx: 330, ry: 275 };
-const ISLAND = { cx: 1235, cy: 760, rx: 118, ry: 94 };
+const LAKE = { cx: 1090, cy: 705, rx: 335, ry: 290 };
+const ISLAND = { cx: 1235, cy: 785, rx: 118, ry: 92 };
+const SHIP = { x: 1085, y: 535 }; // centro del Barco de los Mugiwara en el lago
 const DOCK = { x0: 768, y0: 624, x1: 960, y1: 696 };
 const DOGHOUSE = { x: 380, y: 505 }; // ancla inferior centrada de doghouse_caramelo.png
-const DOGHOUSE_CIELO = { x: 1235, y: 745 }; // nueva casita celeste de Cielo en la isla del lago
+const DOGHOUSE_CIELO = { x: 1235, y: 770 }; // nueva casita celeste de Cielo en la isla del lago
 
 const TREES = [
   { x: 250, y: 310, phase: 0 },
@@ -73,6 +74,13 @@ const CIELO_MESSAGES = [
   'Cielo («gorda») olfatea las flores junto a su casita celeste.',
   '¡Guau~! A Cielo le encantó verte cruzar nadando el lago.',
   'Cielo mueve su colita esponjosa mientras mira las ondas del agua.',
+];
+
+const LUFFY_MESSAGES = [
+  '¡Guau! ¡Soy Luffy, el capitán del Barco de los Mugiwara! 🏴‍☠️',
+  '¡Shishishi~! Qué aventura nadar hasta nuestro barco.',
+  'Luffy vigila el horizonte desde la cubierta moviendo la cola.',
+  '¡Guau, guau! ¿Trajiste carne o quieres navegar por el lago?',
 ];
 
 // ================= UTILIDADES DE LABERINTO Y COLISION (exportadas para tests) =================
@@ -236,6 +244,10 @@ export function buildSanctuaryCollisionGrid() {
   // Muelle de madera: sobrescribe el agua para caminar seco sobre la orilla
   markWorldRect(DOCK.x0, DOCK.y0, DOCK.x1, DOCK.y1, CELL_DOCK);
 
+  // Cubierta abordable del Barco de los Mugiwara (CELL_DOCK) + mastil/vela solido
+  markWorldRect(1032, 504, 1128, 576, CELL_DOCK);
+  markWorldRect(1032, 456, 1080, 504, CELL_SOLID);
+
   // Casita de Caramelo + letrero (solo huella de base, permitiendo pasar por detras del tejado)
   markWorldRect(DOGHOUSE.x - 102, DOGHOUSE.y - 28, DOGHOUSE.x - 36, DOGHOUSE.y - 2, CELL_SOLID);
   markWorldRect(DOGHOUSE.x - 24, DOGHOUSE.y - 42, DOGHOUSE.x + 102, DOGHOUSE.y - 2, CELL_SOLID);
@@ -294,6 +306,7 @@ let atmosphereIdx = 0;
 let mewMsgIdx = 0;
 let carameloMsgIdx = 0;
 let cieloMsgIdx = 0;
+let luffyMsgIdx = 0;
 
 let cam = { x: 0, y: 0 };
 
@@ -336,16 +349,30 @@ const caramelo = {
 const cielo = {
   discovered: false,
   homeX: 1245,
-  homeY: 790,
+  homeY: 815,
   x: 1245,
-  y: 790,
+  y: 815,
   facing: -1,
   state: 'idle1',
   stateTimer: 0,
   jumpTimer: 0,
   animTime: 0,
   targetX: 1230,
-  targetY: 795,
+  targetY: 815,
+};
+
+const luffy = {
+  discovered: false,
+  homeX: 1080,
+  homeY: 548,
+  x: 1080,
+  y: 548,
+  dir: 'down',
+  moving: false,
+  stateTimer: 0,
+  animTime: 0,
+  targetX: 1080,
+  targetY: 548,
 };
 
 const particles = [];
@@ -370,6 +397,8 @@ function loadSprites() {
     ['mew', SPRITE_DATA.mew.src],
     ['puppy', SPRITE_DATA.puppy.src],
     ['cielo', SPRITE_DATA.cielo.src],
+    ['luffy', SPRITE_DATA.luffy.src],
+    ['mugiwaraShip', SPRITE_DATA.mugiwaraShip.src],
     ['sakuraTree', SPRITE_DATA.sakuraTree.src],
     ['doghouse', SPRITE_DATA.doghouse.src],
     ['doghouseCielo', SPRITE_DATA.doghouseCielo.src],
@@ -577,6 +606,12 @@ function enterSanctuary() {
   cielo.y = cielo.homeY;
   cielo.state = 'idle1';
   cielo.jumpTimer = 0;
+
+  luffy.discovered = false;
+  luffy.x = luffy.homeX;
+  luffy.y = luffy.homeY;
+  luffy.dir = 'down';
+  luffy.moving = false;
   splashes.length = 0;
 
   cam.x = venus.x - viewW / 2;
@@ -658,9 +693,19 @@ function triggerInteract() {
 
   const dCaramelo = Math.hypot(venus.x - caramelo.x, venus.y - caramelo.y);
   const dCielo = cielo.discovered ? Math.hypot(venus.x - cielo.x, venus.y - cielo.y) : Infinity;
+  const dLuffy = Math.hypot(venus.x - luffy.x, venus.y - luffy.y);
   const dMew = Math.hypot(venus.x - mew.x, venus.y - mew.y);
 
-  if (dCielo <= 125 && dCielo <= dCaramelo && dCielo <= dMew + 25) {
+  if (dLuffy <= 115 && dLuffy <= dCielo && dLuffy <= dCaramelo && dLuffy <= dMew + 20) {
+    venus.resting = false;
+    venus.cheerTimer = 0.9;
+    luffy.discovered = true;
+    music.playBarkSfx();
+    spawnBurst(luffy.x, luffy.y - 12, 16, '#facc15', 9, 'heart');
+    const msg = LUFFY_MESSAGES[luffyMsgIdx % LUFFY_MESSAGES.length];
+    luffyMsgIdx += 1;
+    showDialogue('Luffy 🏴‍☠️🐶', msg, 4.6);
+  } else if (dCielo <= 125 && dCielo <= dCaramelo && dCielo <= dMew + 25) {
     venus.resting = false;
     venus.cheerTimer = 0.9;
     cielo.state = 'jump';
@@ -1026,6 +1071,55 @@ function stepSanctuaryCompanions(dt) {
   }
 
   stepCieloCompanion(dt);
+  stepLuffyCompanion(dt);
+}
+
+function stepLuffyCompanion(dt) {
+  luffy.animTime += dt;
+  const distVenus = Math.hypot(venus.x - luffy.x, venus.y - luffy.y);
+  if (!luffy.discovered && distVenus < 120) {
+    luffy.discovered = true;
+    venus.cheerTimer = 1.2;
+    music.playDiscoverSfx();
+    spawnBurst(luffy.x, luffy.y - 12, 18, '#facc15', 12, 'star');
+    showDialogue(
+      'Sailor Venus ✨',
+      '¡Mira! ¡Es Luffy en el Barco de los Mugiwara! Puedes subir a cubierta a saludarlo.',
+      5.5
+    );
+  }
+
+  if (venus.resting && distVenus < 110) {
+    luffy.moving = false;
+    return;
+  }
+
+  luffy.stateTimer -= dt;
+  if (luffy.stateTimer <= 0) {
+    if (luffy.moving) {
+      luffy.moving = false;
+      luffy.stateTimer = 1.6 + Math.random() * 1.8;
+    } else {
+      luffy.targetX = 1046 + Math.random() * 68;
+      luffy.targetY = 516 + Math.random() * 48;
+      luffy.moving = true;
+      luffy.stateTimer = 1.8 + Math.random() * 1.4;
+    }
+  }
+
+  if (luffy.moving) {
+    const dx = luffy.targetX - luffy.x;
+    const dy = luffy.targetY - luffy.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 4) {
+      if (Math.abs(dx) > Math.abs(dy)) luffy.dir = dx < 0 ? 'left' : 'right';
+      else luffy.dir = dy < 0 ? 'up' : 'down';
+      luffy.x += (dx / d) * 38 * dt;
+      luffy.y += (dy / d) * 38 * dt;
+    } else {
+      luffy.moving = false;
+    }
+  }
 }
 
 function stepCieloCompanion(dt) {
@@ -1376,6 +1470,23 @@ function renderSanctuary() {
   for (const l of LANTERNS) {
     drawables.push({ sortY: l.y + 4, draw: () => drawLantern(l.x, l.y, atmo !== 'day') });
   }
+
+  // Barco de los Mugiwara animado en el lago (sortY bajo para que Venus y Luffy caminen encima de su cubierta)
+  const shipSpec = SPRITE_DATA.mugiwaraShip;
+  drawables.push({
+    sortY: SHIP.y - 48,
+    draw: () => {
+      const fIdx = Math.floor(simTime * 6) % shipSpec.frames;
+      const bob = Math.sin(simTime * 2.2) * 2.5;
+      drawSpriteFrame('mugiwaraShip', shipSpec, fIdx, SHIP.x, SHIP.y + bob, 1.0, false, 'center');
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🏴‍☠️ Barco de los Mugiwara', SHIP.x, SHIP.y - 96 + bob);
+      ctx.textAlign = 'left';
+    },
+  });
+  drawables.push({ sortY: luffy.y, draw: drawLuffyEntity });
 
   drawables.push({ sortY: caramelo.y, draw: drawCarameloEntity });
   if (cielo.discovered) {
@@ -1785,6 +1896,35 @@ function drawCieloEntity() {
   ctx.textAlign = 'left';
 }
 
+function drawLuffyEntity() {
+  const spec = SPRITE_DATA.luffy;
+  const bob = Math.sin(simTime * 2.2) * 2.5;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(luffy.x, luffy.y + bob + 1, 14, 5, 0, 0, TAU);
+  ctx.fill();
+
+  let seq = spec.anims.walk_down;
+  let flip = false;
+  if (venus.resting && Math.hypot(venus.x - luffy.x, venus.y - luffy.y) < 110) {
+    seq = spec.anims.rest;
+  } else if (luffy.dir === 'up') {
+    seq = spec.anims.walk_up;
+  } else if (luffy.dir === 'left' || luffy.dir === 'right') {
+    seq = spec.anims.walk_right;
+    flip = luffy.dir === 'left';
+  }
+  const fps = luffy.moving ? 7 : 2.5;
+  const idx = seq[Math.floor((luffy.moving ? luffy.animTime : simTime) * fps) % seq.length];
+  drawSpriteFrame('luffy', spec, idx, luffy.x, luffy.y + bob, 0.85, flip, 'bottom');
+
+  ctx.fillStyle = 'rgba(254, 240, 138, 0.96)';
+  ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Luffy', luffy.x, luffy.y - 44 + bob);
+  ctx.textAlign = 'left';
+}
+
 function drawParticles() {
   for (const p of particles) {
     const alpha = Math.max(0, Math.min(1, p.life));
@@ -1872,6 +2012,7 @@ function bindEvents() {
     const wy = ((e.clientY - rect.top) / rect.height) * viewH + cam.y;
     if (phase === 'sanctuary') {
       if (Math.hypot(wx - caramelo.x, wy - (caramelo.y - 20)) < 48 ||
+          Math.hypot(wx - luffy.x, wy - (luffy.y - 20)) < 48 ||
           (cielo.discovered && Math.hypot(wx - cielo.x, wy - (cielo.y - 18)) < 48) ||
           Math.hypot(wx - mew.x, wy - (mew.y - 16)) < 42) {
         triggerInteract();
