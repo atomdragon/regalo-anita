@@ -681,6 +681,89 @@ def build_sakura_petals():
     }
 
 
+def build_luffy():
+    """Empaqueta los 11 cuadros transparentes de luffy.png a un atlas compacto."""
+    src = Image.open(OUT_IMG_DIR / "luffy.png").convert("RGBA")
+
+    def box(x0: int, y0: int, x1: int, y1: int):
+        return src.crop((x0, y0, x1, y1))
+
+    frames_spec = {
+        "rest": [box(90, 300, 830, 840), box(890, 300, 1620, 840)],
+        "walk_down": [
+            box(160, 910, 580, 1680),
+            box(910, 910, 1330, 1680),
+            box(1670, 910, 2090, 1680),
+        ],
+        "walk_right": [
+            box(90, 1720, 760, 2300),
+            box(890, 1720, 1540, 2300),
+            box(1600, 1720, 2280, 2300),
+        ],
+        "walk_up": [
+            box(160, 2380, 580, 2995),
+            box(910, 2380, 1330, 2995),
+            box(1670, 2380, 2090, 2995),
+        ],
+    }
+
+    cell_w, cell_h = 56, 56
+    ordered = []
+    anims = {}
+    for name, imgs in frames_spec.items():
+        idxs = []
+        for im in imgs:
+            idxs.append(len(ordered))
+            ordered.append(crop_tight_and_place(im, cell_w, cell_h, align="bottom"))
+        anims[name] = idxs
+
+    atlas = Image.new("RGBA", (cell_w * len(ordered), cell_h), (0, 0, 0, 0))
+    for i, im in enumerate(ordered):
+        atlas.paste(im, (i * cell_w, 0), im)
+    atlas.save(OUT_IMG_DIR / "luffy_atlas.png")
+
+    return {
+        "src": "images/sprites/luffy_atlas.png",
+        "cellW": cell_w,
+        "cellH": cell_h,
+        "frames": len(ordered),
+        "anims": anims,
+    }
+
+
+def build_mugiwara_ship():
+    """Extrae los 8 cuadros animados del barco pirata en vista 3/4 con fondo transparente."""
+    gif = Image.open(OUT_IMG_DIR / "c6e2506fa953205d59506562295a5584.gif")
+    raw_frames = [np.array(f.convert("RGB")) for f in ImageSequence.Iterator(gif)]
+    # Color del oceano de fondo interior en el GIF (~RGB(76, 104, 133))
+    bg_color = raw_frames[0][120, 120].astype(int)
+
+    def is_ocean_bg(px):
+        return int(np.abs(px.astype(int) - bg_color).max()) <= 16
+
+    x0, y0, x1, y1 = 940, 860, 1250, 1165
+    cell_w, cell_h = 186, 183
+    atlas = Image.new("RGBA", (cell_w * len(raw_frames), cell_h), (0, 0, 0, 0))
+
+    for i, rgb in enumerate(raw_frames):
+        crop = rgb[y0:y1, x0:x1]
+        bg_mask = flood_bg_mask(crop, is_ocean_bg)
+        rgba = np.zeros((crop.shape[0], crop.shape[1], 4), dtype=np.uint8)
+        rgba[..., :3] = crop
+        rgba[..., 3] = np.where(bg_mask, 0, 255)
+        im = Image.fromarray(rgba, mode="RGBA").resize((cell_w, cell_h), Image.Resampling.NEAREST)
+        atlas.paste(im, (i * cell_w, 0), im)
+
+    atlas.save(OUT_IMG_DIR / "mugiwara_ship.png")
+    return {
+        "src": "images/sprites/mugiwara_ship.png",
+        "cellW": cell_w,
+        "cellH": cell_h,
+        "frames": len(raw_frames),
+        "anims": {"sail": list(range(len(raw_frames)))},
+    }
+
+
 def main():
     OUT_IMG_DIR.mkdir(parents=True, exist_ok=True)
     water = build_water_assets()
@@ -689,6 +772,8 @@ def main():
         "mew": build_mew(),
         "puppy": build_puppy(),
         "cielo": build_cielo(),
+        "luffy": build_luffy(),
+        "mugiwaraShip": build_mugiwara_ship(),
         "sakuraTree": build_sakura_tree(),
         "doghouse": build_doghouse("CARAMELO", "doghouse_caramelo.png", sky_roof=False),
         "doghouseCielo": build_doghouse("CIELO", "doghouse_cielo.png", sky_roof=True),

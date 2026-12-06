@@ -216,6 +216,51 @@ export const SPRITE_DATA = {
       ]
     }
   },
+  "luffy": {
+    "src": "images/sprites/luffy_atlas.png",
+    "cellW": 56,
+    "cellH": 56,
+    "frames": 11,
+    "anims": {
+      "rest": [
+        0,
+        1
+      ],
+      "walk_down": [
+        2,
+        3,
+        4
+      ],
+      "walk_right": [
+        5,
+        6,
+        7
+      ],
+      "walk_up": [
+        8,
+        9,
+        10
+      ]
+    }
+  },
+  "mugiwaraShip": {
+    "src": "images/sprites/mugiwara_ship.png",
+    "cellW": 186,
+    "cellH": 183,
+    "frames": 8,
+    "anims": {
+      "sail": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    }
+  },
   "sakuraTree": {
     "src": "images/sprites/sakura_tree.png",
     "cellW": 209,
