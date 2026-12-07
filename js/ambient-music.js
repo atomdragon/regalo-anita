@@ -1,5 +1,6 @@
-// Sintetizador offline de musica ambiental tranquila y efectos suaves (Web Audio API)
-// Sin dependencias externas ni archivos extra; soporta dos atmosferas: laberinto y santuario.
+// Sintetizador offline de musica ambiental + mezcla .mp3 FNAF sin saturacion (Web Audio API)
+// Soporta atmosfera oscura del laberinto (.mp3 + dinamica de proximidad) y crossfade suave al Santuario.
+import { setAudioState } from './shared-state.js?v=20261207-1';
 
 const NOTE_HZ = {
   C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94,
@@ -26,7 +27,12 @@ const SANCTUARY_MELODY = ['C5', 'D5', 'E5', 'G5', 'A5', 'G5', 'E5', 'D5'];
 
 let ctx = null;
 let masterGain = null;
+let limiterNode = null;
 let musicBus = null;
+let tensionBus = null;
+let tensionFilter = null;
+let tensionPanner = null;
+let jumpscareBus = null;
 let echoSend = null;
 let breezeGain = null;
 let timerId = null;
@@ -40,8 +46,26 @@ let stepCount = 0;
 let listeners = [];
 const sfxCooldowns = new Map();
 
+let tensionLoopSrc = null;
+let tensionActive = false;
+let tensionLevel = 0;
+let tensionStopTimer = null;
+let heartbeatCooldown = 0;
+let audioBuffersPromise = null;
+let audioBuffers = { tension: null, jumpscare: null };
+let sourceMode = 'procedural';
+
 function notify() {
   const s = getState();
+  setAudioState({
+    playing: s.playing,
+    muted: s.muted,
+    sfxEnabled: s.sfxEnabled,
+    mood: s.mood,
+    activeMood: s.activeMood,
+    tensionLevel,
+    sourceMode,
+  });
   for (const fn of listeners) fn(s);
 }
 
@@ -51,7 +75,7 @@ function activeMood() {
 
 function ensureContext() {
   if (ctx) return true;
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const AudioCtx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
   if (!AudioCtx) return false;
   ctx = new AudioCtx();
 
@@ -59,8 +83,38 @@ function ensureContext() {
   masterGain.gain.value = muted ? 0 : 0.82;
   masterGain.connect(ctx.destination);
 
+  limiterNode = ctx.createDynamicsCompressor();
+  limiterNode.threshold.value = -6;
+  limiterNode.knee.value = 6;
+  limiterNode.ratio.value = 12;
+  limiterNode.attack.value = 0.003;
+  limiterNode.release.value = 0.14;
+  limiterNode.connect(masterGain);
+
   musicBus = ctx.createGain();
   musicBus.gain.value = 0.58;
+
+  // Bus de tension FNAF (.mp3 o respaldo) con filtro y paneo direccional
+  tensionBus = ctx.createGain();
+  tensionBus.gain.value = 0.0001;
+  tensionFilter = ctx.createBiquadFilter();
+  tensionFilter.type = 'lowpass';
+  tensionFilter.frequency.value = 950;
+  tensionFilter.Q.value = 0.7;
+  if (typeof ctx.createStereoPanner === 'function') {
+    tensionPanner = ctx.createStereoPanner();
+    tensionPanner.pan.value = 0;
+    tensionBus.connect(tensionFilter);
+    tensionFilter.connect(tensionPanner);
+    tensionPanner.connect(limiterNode);
+  } else {
+    tensionBus.connect(tensionFilter);
+    tensionFilter.connect(limiterNode);
+  }
+
+  jumpscareBus = ctx.createGain();
+  jumpscareBus.gain.value = 0.62;
+  jumpscareBus.connect(limiterNode);
 
   // Filtro calido tipo piano con sordina
   const warmLP = ctx.createBiquadFilter();
@@ -68,7 +122,7 @@ function ensureContext() {
   warmLP.frequency.value = 2800;
   warmLP.Q.value = 0.6;
   musicBus.connect(warmLP);
-  warmLP.connect(masterGain);
+  warmLP.connect(limiterNode);
 
   // Eco suave atmosferico
   const delay = ctx.createDelay(1.0);
@@ -85,7 +139,7 @@ function ensureContext() {
   delay.connect(echoLP);
   echoLP.connect(fb);
   fb.connect(delay);
-  echoLP.connect(masterGain);
+  echoLP.connect(limiterNode);
 
   // Capa de brisa suave (ruido rosa filtrado)
   const bufferSize = ctx.sampleRate * 3;
@@ -112,10 +166,39 @@ function ensureContext() {
   breezeGain.gain.value = 0.0;
   noiseSrc.connect(breezeFilter);
   breezeFilter.connect(breezeGain);
-  breezeGain.connect(masterGain);
+  breezeGain.connect(limiterNode);
   noiseSrc.start();
 
   return true;
+}
+
+export async function loadMazeAudioBuffers() {
+  if (!ensureContext()) return audioBuffers;
+  if (audioBuffersPromise) return audioBuffersPromise;
+  audioBuffersPromise = (async () => {
+    const decodeTrack = async (url) => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        const arr = await res.arrayBuffer();
+        return await ctx.decodeAudioData(arr);
+      } catch {
+        return null;
+      }
+    };
+    const [tension, jumpscare] = await Promise.all([
+      decodeTrack('music/fnaf-tension.mp3'),
+      decodeTrack('music/fnaf-jumpscare.mp3'),
+    ]);
+    audioBuffers = { tension, jumpscare };
+    sourceMode = tension && jumpscare ? 'mp3' : 'procedural';
+    if (tensionActive && playing && tension && !tensionLoopSrc) {
+      restartTensionSource();
+    }
+    notify();
+    return audioBuffers;
+  })();
+  return audioBuffersPromise;
 }
 
 function playTone(freq, {
@@ -141,16 +224,67 @@ function playTone(freq, {
   g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
 
   osc.connect(g);
-  g.connect(isSfx ? masterGain : musicBus);
+  g.connect(isSfx ? limiterNode : musicBus);
   if (sendEcho && echoSend) g.connect(echoSend);
 
   osc.start(t);
   osc.stop(t + duration + 0.05);
 }
 
+function stopTensionSourceImmediate() {
+  if (tensionStopTimer) {
+    clearTimeout(tensionStopTimer);
+    tensionStopTimer = null;
+  }
+  if (tensionLoopSrc) {
+    try {
+      tensionLoopSrc.stop();
+      tensionLoopSrc.disconnect();
+    } catch {
+      // Ya detenido
+    }
+    tensionLoopSrc = null;
+  }
+}
+
+function createProceduralTensionBuffer() {
+  if (!ctx) return null;
+  const len = Math.floor(ctx.sampleRate * 4.0);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const ch = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const t = i / ctx.sampleRate;
+    const hum = Math.sin(Math.PI * 2 * 48 * t) * 0.12 + Math.sin(Math.PI * 2 * 72 * t) * 0.05;
+    const grit = (Math.random() * 2 - 1) * 0.035;
+    ch[i] = hum + grit;
+  }
+  return buf;
+}
+
+function restartTensionSource() {
+  if (!ctx || !tensionBus) return;
+  stopTensionSourceImmediate();
+  const buf = audioBuffers.tension || createProceduralTensionBuffer();
+  if (!buf) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  src.connect(tensionBus);
+  src.start(ctx.currentTime);
+  tensionLoopSrc = src;
+}
+
 function scheduleBeat() {
   if (!playing || !ctx) return;
   const mood = activeMood();
+  // En modo laberinto FNAF, la atmosfera principal corre en tensionBus (.mp3) y solo se emite sutil celesta en pausa segura
+  if (mood === 'maze' && tensionActive) {
+    if (breezeGain) {
+      breezeGain.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
+    }
+    stepCount += 1;
+    return;
+  }
   const isSanctuary = mood === 'sanctuary';
   const chords = isSanctuary ? SANCTUARY_CHORDS : MAZE_CHORDS;
   const melody = isSanctuary ? SANCTUARY_MELODY : MAZE_MELODY;
@@ -227,7 +361,13 @@ export function start() {
   }
   if (musicBus) {
     musicBus.gain.cancelScheduledValues(ctx.currentTime);
-    musicBus.gain.setTargetAtTime(0.58, ctx.currentTime, 0.08);
+    const targetMusic = activeMood() === 'maze' && tensionActive ? 0.0001 : 0.58;
+    musicBus.gain.setTargetAtTime(targetMusic, ctx.currentTime, 0.12);
+  }
+  if (tensionActive && tensionBus) {
+    if (!tensionLoopSrc) restartTensionSource();
+    tensionBus.gain.cancelScheduledValues(ctx.currentTime);
+    tensionBus.gain.setTargetAtTime(0.24 + tensionLevel * 0.42, ctx.currentTime, 0.18);
   }
   if (!playing) {
     playing = true;
@@ -249,6 +389,10 @@ export function pause(fadeMs = 240) {
       musicBus.gain.cancelScheduledValues(ctx.currentTime);
       musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, tc);
     }
+    if (tensionBus) {
+      tensionBus.gain.cancelScheduledValues(ctx.currentTime);
+      tensionBus.gain.setTargetAtTime(0.0001, ctx.currentTime, tc);
+    }
     if (breezeGain) {
       breezeGain.gain.cancelScheduledValues(ctx.currentTime);
       breezeGain.gain.setTargetAtTime(0, ctx.currentTime, tc);
@@ -258,12 +402,213 @@ export function pause(fadeMs = 240) {
 }
 
 export function dispose() {
+  tensionActive = false;
+  tensionLevel = 0;
+  stopTensionSourceImmediate();
   pause(120);
   listeners = [];
   sfxCooldowns.clear();
   if (ctx && ctx.state === 'running') {
     ctx.suspend().catch(() => {});
   }
+}
+
+export function startMazeTension() {
+  if (!ensureContext()) return false;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  scenePhase = 'maze';
+  tensionActive = true;
+  loadMazeAudioBuffers().catch(() => {});
+  if (tensionStopTimer) {
+    clearTimeout(tensionStopTimer);
+    tensionStopTimer = null;
+  }
+  if (!tensionLoopSrc) restartTensionSource();
+  const now = ctx.currentTime;
+  if (musicBus) {
+    musicBus.gain.cancelScheduledValues(now);
+    musicBus.gain.setTargetAtTime(0.0001, now, 0.15);
+  }
+  if (tensionBus) {
+    tensionBus.gain.cancelScheduledValues(now);
+    tensionBus.gain.setValueAtTime(Math.max(0.0001, tensionBus.gain.value), now);
+    tensionBus.gain.linearRampToValueAtTime(0.24 + tensionLevel * 0.42, now + 0.55);
+  }
+  if (!playing) {
+    playing = true;
+    startScheduler();
+  }
+  notify();
+  return true;
+}
+
+export function stopMazeTension(fadeMs = 450) {
+  tensionActive = false;
+  tensionLevel = 0;
+  if (!ctx || !tensionBus) return;
+  const now = ctx.currentTime;
+  const dur = Math.max(0.08, fadeMs / 1000);
+  tensionBus.gain.cancelScheduledValues(now);
+  tensionBus.gain.setValueAtTime(Math.max(0.0001, tensionBus.gain.value), now);
+  tensionBus.gain.linearRampToValueAtTime(0.0001, now + dur);
+  if (tensionStopTimer) clearTimeout(tensionStopTimer);
+  tensionStopTimer = setTimeout(() => {
+    if (!tensionActive) stopTensionSourceImmediate();
+  }, fadeMs + 80);
+  notify();
+}
+
+export function setThreatProximityAudio(level01 = 0, pan = 0) {
+  const clamped = Math.max(0, Math.min(1, level01));
+  tensionLevel = clamped;
+  if (!ctx || !tensionActive || !playing || muted) return;
+  const now = ctx.currentTime;
+  if (tensionBus) {
+    tensionBus.gain.setTargetAtTime(0.22 + clamped * 0.44, now, 0.14);
+  }
+  if (tensionFilter) {
+    tensionFilter.frequency.setTargetAtTime(880 + clamped * 2200, now, 0.14);
+  }
+  if (tensionPanner) {
+    tensionPanner.pan.setTargetAtTime(Math.max(-0.85, Math.min(0.85, pan)), now, 0.1);
+  }
+  // Latido sutil cuando la amenaza esta cerca
+  const nowMs = performance.now();
+  if (sfxEnabled && clamped > 0.35 && nowMs - heartbeatCooldown > 950 - clamped * 480) {
+    heartbeatCooldown = nowMs;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(64, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.05 + clamped * 0.08, now + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    osc.connect(g);
+    g.connect(limiterNode);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+}
+
+export function playJumpscareSting() {
+  if (!sfxEnabled || muted) return;
+  if (!ensureContext()) return;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  const now = ctx.currentTime;
+
+  // Atenuar brevemente el bus de tension para que el golpe suene nitido sin sumar picos
+  if (tensionBus) {
+    tensionBus.gain.cancelScheduledValues(now);
+    tensionBus.gain.setTargetAtTime(0.06, now, 0.03);
+    if (tensionActive && playing) {
+      tensionBus.gain.setTargetAtTime(0.24, now + 0.95, 0.25);
+    }
+  }
+
+  if (audioBuffers.jumpscare) {
+    const src = ctx.createBufferSource();
+    src.buffer = audioBuffers.jumpscare;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.95, now + 0.015);
+    g.gain.setValueAtTime(0.95, now + Math.max(0.05, src.buffer.duration - 0.12));
+    g.gain.linearRampToValueAtTime(0.0001, now + src.buffer.duration);
+    src.connect(g);
+    g.connect(jumpscareBus);
+    src.start(now);
+    return;
+  }
+
+  // Respaldo procedural si aun no decodifico el .mp3
+  const dur = 0.72;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+  }
+  const noise = ctx.createBufferSource();
+  noise.buffer = buf;
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1400, now);
+  bp.Q.value = 0.9;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.32, now + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  noise.connect(bp);
+  bp.connect(g);
+  g.connect(jumpscareBus);
+  noise.start(now);
+}
+
+export function crossfadeMazeToSanctuary(durationMs = 3000) {
+  scenePhase = 'sanctuary';
+  tensionActive = false;
+  tensionLevel = 0;
+  if (!ensureContext()) return;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  const now = ctx.currentTime;
+  const durSec = Math.max(0.5, durationMs / 1000);
+
+  if (tensionBus) {
+    tensionBus.gain.cancelScheduledValues(now);
+    tensionBus.gain.setValueAtTime(Math.max(0.0001, tensionBus.gain.value), now);
+    tensionBus.gain.linearRampToValueAtTime(0.0001, now + durSec * 0.78);
+  }
+  if (tensionStopTimer) clearTimeout(tensionStopTimer);
+  tensionStopTimer = setTimeout(() => {
+    if (!tensionActive) stopTensionSourceImmediate();
+  }, durationMs + 100);
+
+  if (musicBus) {
+    musicBus.gain.cancelScheduledValues(now);
+    musicBus.gain.setValueAtTime(Math.max(0.0001, musicBus.gain.value), now);
+    musicBus.gain.linearRampToValueAtTime(0.58, now + durSec * 0.92);
+  }
+  if (!playing) {
+    playing = true;
+  }
+  startScheduler();
+  notify();
+}
+
+export function playFlashlightClickSfx(on = true) {
+  if (!canPlaySfx('flashlight', 90)) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(on ? 980 : 620, now);
+  osc.frequency.exponentialRampToValueAtTime(on ? 1320 : 410, now + 0.035);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.065, now + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+  osc.connect(g);
+  g.connect(limiterNode);
+  osc.start(now);
+  osc.stop(now + 0.06);
+}
+
+export function playBatteryLowSfx() {
+  if (!canPlaySfx('batteryLow', 2600)) return;
+  const now = ctx.currentTime;
+  [330, 260].forEach((hz, idx) => {
+    const t = now + idx * 0.11;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(hz, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.045, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    osc.connect(g);
+    g.connect(limiterNode);
+    osc.start(t);
+    osc.stop(t + 0.1);
+  });
 }
 
 export function toggle() {

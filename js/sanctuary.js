@@ -1,8 +1,15 @@
-// Escena interactiva 2.5D: Pantalla completa, controles iniciales y doble capa de colision
-// Ver: docs/decisions/0005-santuario-celeste.md
+// Escena interactiva 2.5D + Laberinto 3D estilo FNAF y transicion gradual al Santuario Celeste
+// Ver: docs/decisions/0005-santuario-celeste.md & 0009-laberinto-fnaf-y-transicion.md
 
-import { SPRITE_DATA } from './sprite-data.js?v=20261206-1';
-import * as music from './ambient-music.js?v=20261206-1';
+import { SPRITE_DATA } from './sprite-data.js?v=20261207-1';
+import * as music from './ambient-music.js?v=20261207-1';
+import { createMaze3DController } from './maze3d.js?v=20261207-1';
+import {
+  MAZE_PHASE_STATES,
+  getSharedState,
+  resetMazeProgress,
+  setMazeProgress,
+} from './shared-state.js?v=20261207-1';
 
 const TAU = Math.PI * 2;
 
@@ -477,7 +484,9 @@ let hintPath = [];
 const sanctuaryGrid = buildSanctuaryCollisionGrid();
 
 let phase = 'maze'; // 'maze' | 'transition' | 'sanctuary'
+let maze3d = null;
 let transitionTimer = 0;
+let transitionBlend = 0;
 let atmosphereIdx = 0;
 let mewMsgIdx = 0;
 let carameloMsgIdx = 0;
@@ -735,44 +744,81 @@ function buildSanctuaryDecor() {
   return { flowers, celesteTrail, lilies, ambientMotes };
 }
 
+function ensureMaze3D() {
+  if (maze3d) return maze3d;
+  maze3d = createMaze3DController({
+    onDialogue: (speaker, text, dur) => showDialogue(speaker, text, dur),
+    onMewFound: () => {
+      setMazeProgress({ state: MAZE_PHASE_STATES.MEW_FOUND, completed: true });
+      showDialogue(
+        'Mew ✨',
+        '¡Lo lograste! Qué valiente eres... ven, entremos juntos a nuestro lugar tranquilo~',
+        4.6
+      );
+      updateHud();
+    },
+    onTransitionStart: () => {
+      phase = 'transition';
+      transitionBlend = 0;
+      prepareSanctuaryArrivalState();
+      if (canvas) {
+        canvas.style.opacity = '0';
+      }
+      render();
+      updateHud();
+    },
+    onTransitionProgress: (u) => {
+      transitionBlend = u;
+      if (canvas) {
+        const sAlpha = u < 0.58 ? 0 : Math.min(1, (u - 0.58) / 0.42);
+        canvas.style.opacity = String(sAlpha);
+      }
+    },
+    onTransitionComplete: () => {
+      maze3d?.dispose();
+      maze3d = null;
+      if (canvas) canvas.style.opacity = '1';
+      enterSanctuary();
+    },
+  });
+  return maze3d;
+}
+
 function resetToMaze(newSeed = false) {
   if (newSeed) mazeSeed += 17;
-  mazeGrid = generateMaze(MAZE_COLS, MAZE_ROWS, mazeSeed);
-  mazeDecor = buildMazeDecor(mazeGrid, mazeSeed);
   phase = 'maze';
   transitionTimer = 0;
+  transitionBlend = 0;
   hintTimer = 0;
   hintPath = [];
   particles.length = 0;
   ripples.length = 0;
+  setMateoCardVisible(false);
 
-  venus.x = TILE * 1.5;
-  venus.y = TILE * 1.5;
-  venus.z = 0;
-  venus.vz = 0;
-  venus.dir = 'down';
-  venus.resting = false;
-  venus.cheerTimer = 0;
+  if (canvas) canvas.style.opacity = '0';
 
-  mew.x = (MAZE_COLS - 1.5) * TILE;
-  mew.y = (MAZE_ROWS - 1.5) * TILE;
-  mew.dir = 'down';
-  mew.happyTimer = 0;
+  const stage = document.querySelector('.sanctuary-stage-wrap');
+  const shared = getSharedState();
+  const ctrl = ensureMaze3D();
+  if (newSeed) {
+    ctrl.restart(true, stage, shared);
+  } else if (!ctrl.isMounted()) {
+    ctrl.mount(stage, shared, { seed: mazeSeed });
+  }
 
   music.setScenePhase('maze');
   if (started) {
+    if (!newSeed) ctrl.startAudio();
     showDialogue(
       'Sailor Venus',
-      '¡Mew nos espera al final del laberinto! Si necesitas ayuda pulsa H (Luz de Mew).',
-      4.5
+      'Encuentra a Mew en la oscuridad. Pulsa F para tu linterna y H si necesitas un destello guía.',
+      4.6
     );
   }
   updateHud();
 }
 
-function enterSanctuary() {
-  phase = 'sanctuary';
-  transitionTimer = 0;
+function prepareSanctuaryArrivalState() {
   particles.length = 0;
   ripples.length = 0;
 
@@ -811,13 +857,31 @@ function enterSanctuary() {
 
   cam.x = venus.x - viewW / 2;
   cam.y = venus.y - viewH / 2;
+}
+
+function enterSanctuary({ silentWelcome = false } = {}) {
+  phase = 'sanctuary';
+  transitionTimer = 0;
+  transitionBlend = 1;
+  if (canvas) canvas.style.opacity = '1';
+  prepareSanctuaryArrivalState();
+
+  setMazeProgress({
+    state: MAZE_PHASE_STATES.SANCTUARY_ACTIVE,
+    completed: true,
+    transitionProgress: 1,
+    threatProximity: 0,
+    alertActive: false,
+  });
 
   music.setScenePhase('sanctuary');
-  showDialogue(
-    'Mew ✨',
-    '¡Bienvenida al Santuario Celeste! Ahí está Caramelo, puedes nadar al lago o visitar a Mateo en el rincón celeste del sur.',
-    6.2
-  );
+  if (!silentWelcome) {
+    showDialogue(
+      'Mew ✨',
+      '¡Bienvenida al Santuario Celeste! Ahí está Caramelo, puedes nadar al lago o visitar a Mateo en el rincón celeste del sur.',
+      6.2
+    );
+  }
   updateHud();
 }
 
@@ -865,16 +929,14 @@ function spawnBurst(x, y, z, color, count = 10, symbol = 'spark') {
 }
 
 function triggerJump() {
-  if (!started || phase === 'transition') return;
+  if (!started || phase !== 'sanctuary') return;
   if (venus.resting) venus.resting = false;
   if (venus.z <= 0.5) {
     venus.vz = 285;
     venus.z = 1;
     music.playJumpSfx();
     spawnBurst(venus.x, venus.y, 0, '#bae6fd', 6, 'dot');
-    if (phase === 'sanctuary') {
-      mew.happyTimer = Math.max(mew.happyTimer, 0.8);
-    }
+    mew.happyTimer = Math.max(mew.happyTimer, 0.8);
   }
 }
 
@@ -1023,13 +1085,8 @@ function toggleRest() {
 }
 
 function showHint() {
-  if (!started || phase !== 'maze' || !mazeGrid) return;
-  const sx = Math.max(1, Math.min(MAZE_COLS - 2, Math.floor(venus.x / TILE)));
-  const sy = Math.max(1, Math.min(MAZE_ROWS - 2, Math.floor(venus.y / TILE)));
-  hintPath = findPathBfs(mazeGrid, [sx, sy], [MAZE_COLS - 2, MAZE_ROWS - 2]);
-  hintTimer = 5.5;
-  music.playHeartSfx();
-  showDialogue('Mew ✨', '¡Sigue mis estrellitas celestes hasta mí!', 3.2);
+  if (!started || phase !== 'maze') return;
+  maze3d?.triggerHint();
 }
 
 function cycleAtmosphere() {
@@ -1157,9 +1214,14 @@ function stepWorld(dt) {
   const speed = running ? baseSpeed * 1.32 : baseSpeed;
 
   if (phase === 'transition') {
-    transitionTimer += dt;
-    if (transitionTimer >= 1.45) enterSanctuary();
+    stepSanctuaryCompanions(dt);
+    stepSanctuaryMotes(dt);
+    updateCamera(SANC_W, SANC_H, dt, 6);
     stepParticles(dt);
+    return;
+  }
+
+  if (phase === 'maze') {
     return;
   }
 
@@ -1543,20 +1605,8 @@ function render() {
   if (!ctx) return;
   ctx.clearRect(0, 0, viewW, viewH);
 
-  if (phase === 'maze' || phase === 'transition') {
-    renderMaze();
-  } else {
+  if (phase === 'sanctuary' || (phase === 'transition' && transitionBlend >= 0.55)) {
     renderSanctuary();
-  }
-
-  if (phase === 'transition') {
-    const t = Math.min(1, transitionTimer / 1.45);
-    const alpha = t < 0.7 ? t / 0.7 : 1;
-    const grad = ctx.createRadialGradient(viewW / 2, viewH / 2, 20, viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.75);
-    grad.addColorStop(0, `rgba(255, 240, 252, ${alpha})`);
-    grad.addColorStop(1, `rgba(186, 230, 253, ${alpha})`);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, viewW, viewH);
   }
 }
 
@@ -2439,8 +2489,26 @@ function loop(now) {
   if (!active) return;
   const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
   lastNow = now;
-  stepWorld(dt);
-  render();
+  if (phase === 'maze' || phase === 'transition') {
+    simTime += dt;
+    updateDialogue(dt);
+    if (maze3d) {
+      if (!started || controlsModalOpen) {
+        maze3d.setPausedInput(true);
+        maze3d.renderIdle(dt);
+      } else {
+        maze3d.setPausedInput(false);
+        maze3d.update(dt);
+      }
+    }
+    if (phase === 'transition' && transitionBlend >= 0.55) {
+      stepWorld(dt);
+      render();
+    }
+  } else {
+    stepWorld(dt);
+    render();
+  }
   rafId = requestAnimationFrame(loop);
 }
 
@@ -2450,23 +2518,36 @@ function updateHud() {
   const hintBtn = document.getElementById('sanctuary-hint-btn');
   const restBtn = document.getElementById('sanctuary-rest-btn');
   const greetBtn = document.getElementById('sanctuary-greet-btn');
+  const mazeStatusEl = document.getElementById('maze-hud-status');
+  const sanctuaryTouchEl = document.getElementById('sanctuary-touch-controls');
+  const mazeTouchEl = document.getElementById('maze-touch-controls');
+  const directBtn = document.getElementById('sanctuary-direct-btn');
 
   if (phaseEl) {
     phaseEl.textContent =
       phase === 'sanctuary'
         ? '🌸 Santuario Celeste · Mew & Caramelo'
-        : '✦ Laberinto Encantado · Busca a Mew';
+        : phase === 'transition'
+          ? '✨ Entrando al Santuario Celeste...'
+          : '🌑 Laberinto 3D · Encuentra a Mew';
   }
   if (atmoBtn) {
     atmoBtn.textContent = ATMO_LABELS[ATMOSPHERES[atmosphereIdx]];
     atmoBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
   }
   if (hintBtn) hintBtn.style.display = phase === 'maze' ? 'inline-flex' : 'none';
+  if (mazeStatusEl) mazeStatusEl.style.display = phase === 'maze' ? 'flex' : 'none';
   if (restBtn) {
     restBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
     restBtn.textContent = venus.resting ? '🌸 Levantarme (C)' : '🌸 Descansar (C)';
   }
   if (greetBtn) greetBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
+  if (sanctuaryTouchEl) sanctuaryTouchEl.dataset.visible = phase === 'sanctuary' ? 'true' : 'false';
+  if (mazeTouchEl) mazeTouchEl.dataset.visible = phase === 'maze' && started && !controlsModalOpen ? 'true' : 'false';
+  if (directBtn) {
+    const canSkip = getSharedState().mazeProgress.completed && phase === 'maze';
+    directBtn.style.display = canSkip ? 'inline-flex' : 'none';
+  }
 }
 
 function syncAudioUi(s) {
@@ -2510,7 +2591,7 @@ export function mount() {
   };
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (!active || !started || controlsModalOpen || mateoCardOpen) return;
+    if (!active || !started || controlsModalOpen || mateoCardOpen || phase !== 'sanctuary') return;
     const rect = canvas.getBoundingClientRect();
     const wx = ((e.clientX - rect.left) / rect.width) * viewW + cam.x;
     const wy = ((e.clientY - rect.top) / rect.height) * viewH + cam.y;
@@ -2583,18 +2664,17 @@ export function mount() {
       return;
     }
 
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
-      keys.add(e.code);
+    if (phase === 'sanctuary') {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
+        keys.add(e.code);
+      }
+      if ((e.code === 'Space' || e.code === 'KeyZ') && !e.repeat) triggerJump();
+      if (e.code === 'KeyE' && !e.repeat) triggerInteract();
+      if (e.code === 'KeyC' && !e.repeat) toggleRest();
+      if (e.code === 'KeyT' && !e.repeat) cycleAtmosphere();
+      if (e.code === 'KeyG' && !e.repeat) debugCollision = !debugCollision;
     }
-    if ((e.code === 'Space' || e.code === 'KeyZ') && !e.repeat) triggerJump();
-    if (e.code === 'KeyE' && !e.repeat) triggerInteract();
-    if (e.code === 'KeyC' && !e.repeat) toggleRest();
-    if (e.code === 'KeyH' && !e.repeat) showHint();
-    if (e.code === 'KeyT' && phase === 'sanctuary' && !e.repeat) cycleAtmosphere();
     if (e.code === 'KeyP' && !e.repeat) music.toggle();
-    if (e.code === 'KeyG' && phase === 'sanctuary' && !e.repeat) {
-      debugCollision = !debugCollision;
-    }
   }, { signal });
 
   window.addEventListener('keyup', (e) => {
@@ -2619,7 +2699,10 @@ export function mount() {
     } else {
       lastNow = performance.now();
       if (!rafId) rafId = requestAnimationFrame(loop);
-      if (started) music.start();
+      if (started) {
+        if (phase === 'maze') music.startMazeTension();
+        else music.start();
+      }
     }
   }, { signal });
 
@@ -2651,11 +2734,15 @@ export { mount as init, stepWorld as update };
 export function dispose() {
   active = false;
   mounted = false;
+  started = false;
+  controlsModalOpen = false;
   keys.clear();
   touchVec.x = 0;
   touchVec.y = 0;
   moveTarget = null;
   mateoHold.active = false;
+  maze3d?.dispose();
+  maze3d = null;
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = 0;
@@ -2673,7 +2760,8 @@ export function dispose() {
     unsubscribeAudioUi = null;
   }
   setMateoCardVisible(false);
-  music.pause();
+  music.stopMazeTension(120);
+  music.pause(120);
 }
 
 export function show(visible) {
@@ -2681,7 +2769,14 @@ export function show(visible) {
   if (visible) {
     mount();
     syncCanvasSize();
-    if (!mazeGrid) resetToMaze(false);
+    const shared = getSharedState();
+    if (shared.mazeProgress.state === MAZE_PHASE_STATES.SANCTUARY_ACTIVE) {
+      started = true;
+      enterSanctuary({ silentWelcome: true });
+      music.start();
+    } else if (!maze3d) {
+      resetToMaze(false);
+    }
     setStartOverlayVisible(!started);
     lastNow = performance.now();
     if (!rafId) rafId = requestAnimationFrame(loop);
@@ -2697,17 +2792,25 @@ export function show(visible) {
       cancelAnimationFrame(rafId);
       rafId = 0;
     }
-    music.pause();
+    music.stopMazeTension(150);
+    music.pause(150);
   }
 }
 
 export function handleEscape() {
+  if (phase === 'maze' && maze3d?.wasRecentlyPointerLocked?.()) {
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    return true;
+  }
   if (mateoCardOpen) {
     closeMateoCard();
     return true;
   }
   if (started && controlsModalOpen) {
     setStartOverlayVisible(false);
+    updateHud();
     return true;
   }
   return false;
@@ -2731,27 +2834,46 @@ export function petMateoFromCard() {
 export function startGame() {
   started = true;
   setStartOverlayVisible(false);
-  music.start();
   if (phase === 'maze') {
+    ensureMaze3D();
+    maze3d?.startAudio();
     showDialogue(
       'Sailor Venus',
-      '¡Mew nos espera al final del laberinto! Si necesitas ayuda pulsa H (Luz de Mew).',
-      4.5
+      'Encuentra a Mew en la oscuridad. Pulsa F para tu linterna y H si necesitas un destello guía.',
+      4.6
     );
+  } else {
+    music.start();
   }
   updateHud();
+}
+
+export function enterSanctuaryDirect() {
+  started = true;
+  setStartOverlayVisible(false);
+  maze3d?.dispose();
+  maze3d = null;
+  music.stopMazeTension(250);
+  enterSanctuary();
+  music.start();
 }
 
 export function toggleControlsOverlay() {
   if (!started) return;
   setStartOverlayVisible(!controlsModalOpen);
+  updateHud();
 }
 
 export function restartMaze() {
   started = true;
   setStartOverlayVisible(false);
-  music.start();
+  resetMazeProgress({ keepCompleted: true });
   resetToMaze(true);
+}
+
+export function toggleFlashlight() {
+  if (phase !== 'maze') return false;
+  return maze3d?.toggleFlashlight() ?? false;
 }
 
 export function jump() { triggerJump(); }
@@ -2766,9 +2888,15 @@ export function toggleSfx() { music.toggleSfx(); }
 export function setMusicMood(mood) { music.setMood(mood); }
 
 export function capture() {
-  if (!canvas) return;
+  let href = null;
+  if (phase === 'maze' || phase === 'transition') {
+    href = maze3d?.capture();
+  } else if (canvas) {
+    href = canvas.toDataURL('image/png');
+  }
+  if (!href) return;
   const a = document.createElement('a');
   a.download = phase === 'sanctuary' ? 'santuario-celeste.png' : 'laberinto-de-mew.png';
-  a.href = canvas.toDataURL('image/png');
+  a.href = href;
   a.click();
 }

@@ -1,47 +1,76 @@
-// See: docs/decisions/0001-escenas.md
-import * as tree from './tree.js?v=20261201-1';
-import * as hachi from './hachiware.js?v=20261201-1';
-import * as lakeside from './lakeside.js?v=20261201-1';
-import * as bridge from './sunset-bridge.js?v=20261202-2';
-import * as sanctuary from './sanctuary.js?v=20261206-1';
-import { showTreeMusic } from './tree-music.js?v=20261201-1';
+// See: docs/decisions/0001-escenas.md, 0007-vendor-three-y-carga.md & 0008-estado-global-y-audio-mp3.md
+import {
+  getSharedState,
+  setActiveScene,
+  setInputMode,
+} from './shared-state.js?v=20261207-1';
 
+const SCENE_LOADERS = {
+  tree: () => import('./tree.js?v=20261207-1'),
+  hachiware: () => import('./hachiware.js?v=20261207-1'),
+  lakeside: () => import('./lakeside.js?v=20261207-1'),
+  bridge: () => import('./sunset-bridge.js?v=20261207-1'),
+  sanctuary: () => import('./sanctuary.js?v=20261207-1'),
+};
+
+const loadedModules = new Map();
+let treeMusicMod = null;
 let view = 'home';
+let switchSeq = 0;
+
+async function ensureScene(name) {
+  if (!SCENE_LOADERS[name]) return null;
+  if (!loadedModules.has(name)) {
+    const mod = await SCENE_LOADERS[name]();
+    loadedModules.set(name, mod);
+  }
+  if (name === 'tree' && !treeMusicMod) {
+    treeMusicMod = await import('./tree-music.js?v=20261207-1');
+  }
+  return loadedModules.get(name);
+}
+
+function getLoadedScene(name) {
+  return loadedModules.get(name) || null;
+}
 
 function deactivateView(name) {
+  const mod = getLoadedScene(name);
+  if (!mod) return;
   if (name === 'tree') {
-    tree.show(false);
-    showTreeMusic(false);
-  } else if (name === 'hachiware') {
-    hachi.show(false);
-  } else if (name === 'lakeside') {
-    lakeside.show(false);
-  } else if (name === 'bridge') {
-    bridge.show(false);
+    mod.show?.(false);
+    treeMusicMod?.showTreeMusic(false);
+    mod.dispose?.();
   } else if (name === 'sanctuary') {
-    sanctuary.show(false);
+    mod.show?.(false);
+    mod.dispose?.();
+  } else {
+    mod.show?.(false);
   }
 }
 
-function activateView(name) {
+function activateView(name, mod) {
+  if (!mod) return;
+  const shared = getSharedState();
   if (name === 'tree') {
-    tree.show(true);
-    showTreeMusic(true);
-  } else if (name === 'hachiware') {
-    hachi.show(true);
-  } else if (name === 'lakeside') {
-    lakeside.show(true);
-  } else if (name === 'bridge') {
-    bridge.show(true);
+    mod.mount?.(document.querySelector('#tree-stage'), shared);
+    mod.show?.(true);
+    treeMusicMod?.showTreeMusic(true);
   } else if (name === 'sanctuary') {
-    sanctuary.show(true);
+    mod.mount?.(document.querySelector('#view-sanctuary'), shared);
+    mod.show?.(true);
+  } else {
+    mod.show?.(true);
   }
 }
 
-window.switchView = function (name) {
+window.switchView = async function (name) {
+  const token = ++switchSeq;
   const prev = view;
   if (prev !== name) deactivateView(prev);
   view = name;
+  setActiveScene(name);
+
   document.body.classList.toggle('home-mode', name === 'home');
   document.body.classList.toggle('sanctuary-mode', name === 'sanctuary');
   document.querySelectorAll('.view-panel').forEach((p) => {
@@ -52,55 +81,76 @@ window.switchView = function (name) {
     if (b.id === 'tab-' + name) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
-  activateView(name);
+
+  if (name !== 'home') {
+    const mod = await ensureScene(name);
+    if (token !== switchSeq || view !== name) return;
+    activateView(name, mod);
+  }
+
   document.querySelector(name === 'home' ? '#home-title' : '#tab-' + name)?.focus({ preventScroll: true });
 };
 
+function callScene(name, fnName, ...args) {
+  const mod = getLoadedScene(name);
+  if (mod && typeof mod[fnName] === 'function') {
+    return mod[fnName](...args);
+  }
+  return ensureScene(name).then((m) => m?.[fnName]?.(...args));
+}
+
 Object.assign(window, {
-  toggleTreePause: tree.pause,
-  toggleTreeRotation: tree.toggleRotation,
-  restartTree: tree.restart,
-  resetTreeCamera: tree.reset,
-  takeTreeScreenshot: tree.capture,
-  toggleHachiwarePlay: hachi.play,
-  restartHachiware: hachi.restart,
-  toggleMuteAudio: hachi.mute,
-  seekHachiware: hachi.seek,
-  takeHachiScreenshot: hachi.capture,
-  toggleLakesidePlay: lakeside.play,
-  restartLakeside: lakeside.restart,
-  toggleLakesideMute: lakeside.mute,
-  seekLakeside: lakeside.seek,
-  takeLakesideScreenshot: lakeside.capture,
-  toggleBridgePause: bridge.pause,
-  restartBridge: bridge.restart,
-  toggleBridgeMute: bridge.mute,
-  seekBridge: bridge.seek,
-  takeBridgeScreenshot: bridge.capture,
-  toggleBridgeGlow: bridge.toggleGlow,
-  addBridgeCar: bridge.addCar,
-  boostBridgeBoat: bridge.boostBoat,
-  changeBridgeCell: bridge.changeCell,
-  sanctuaryJump: sanctuary.jump,
-  startSanctuaryGame: sanctuary.startGame,
-  toggleSanctuaryControlsOverlay: sanctuary.toggleControlsOverlay,
-  sanctuaryInteract: sanctuary.interact,
-  sanctuaryRest: sanctuary.rest,
-  sanctuaryHint: sanctuary.hint,
-  sanctuaryAtmosphere: sanctuary.nextAtmosphere,
-  sanctuaryRestartMaze: sanctuary.restartMaze,
-  takeSanctuaryScreenshot: sanctuary.capture,
-  toggleSanctuaryMusic: sanctuary.toggleMusic,
-  toggleSanctuaryMute: sanctuary.toggleMute,
-  toggleSanctuarySfx: sanctuary.toggleSfx,
-  setSanctuaryMusicMood: sanctuary.setMusicMood,
-  openMateoCard: sanctuary.openMateoCard,
-  closeMateoCard: sanctuary.closeMateoCard,
-  petMateoFromCard: sanctuary.petMateoFromCard,
+  toggleTreePause: () => callScene('tree', 'pause'),
+  toggleTreeRotation: () => callScene('tree', 'toggleRotation'),
+  restartTree: () => callScene('tree', 'restart'),
+  resetTreeCamera: () => callScene('tree', 'reset'),
+  takeTreeScreenshot: () => callScene('tree', 'capture'),
+  toggleHachiwarePlay: () => callScene('hachiware', 'play'),
+  restartHachiware: () => callScene('hachiware', 'restart'),
+  toggleMuteAudio: () => callScene('hachiware', 'mute'),
+  seekHachiware: (v) => callScene('hachiware', 'seek', v),
+  takeHachiScreenshot: () => callScene('hachiware', 'capture'),
+  toggleLakesidePlay: () => callScene('lakeside', 'play'),
+  restartLakeside: () => callScene('lakeside', 'restart'),
+  toggleLakesideMute: () => callScene('lakeside', 'mute'),
+  seekLakeside: (v) => callScene('lakeside', 'seek', v),
+  takeLakesideScreenshot: () => callScene('lakeside', 'capture'),
+  toggleBridgePause: () => callScene('bridge', 'pause'),
+  restartBridge: () => callScene('bridge', 'restart'),
+  toggleBridgeMute: () => callScene('bridge', 'mute'),
+  seekBridge: (v) => callScene('bridge', 'seek', v),
+  takeBridgeScreenshot: () => callScene('bridge', 'capture'),
+  toggleBridgeGlow: () => callScene('bridge', 'toggleGlow'),
+  addBridgeCar: () => callScene('bridge', 'addCar'),
+  boostBridgeBoat: () => callScene('bridge', 'boostBoat'),
+  changeBridgeCell: (d) => callScene('bridge', 'changeCell', d),
+  sanctuaryJump: () => callScene('sanctuary', 'jump'),
+  startSanctuaryGame: () => callScene('sanctuary', 'startGame'),
+  enterSanctuaryDirect: () => callScene('sanctuary', 'enterSanctuaryDirect'),
+  toggleSanctuaryControlsOverlay: () => callScene('sanctuary', 'toggleControlsOverlay'),
+  sanctuaryInteract: () => callScene('sanctuary', 'interact'),
+  sanctuaryRest: () => callScene('sanctuary', 'rest'),
+  sanctuaryHint: () => callScene('sanctuary', 'hint'),
+  sanctuaryAtmosphere: () => callScene('sanctuary', 'nextAtmosphere'),
+  sanctuaryRestartMaze: () => callScene('sanctuary', 'restartMaze'),
+  sanctuaryToggleFlashlight: () => callScene('sanctuary', 'toggleFlashlight'),
+  takeSanctuaryScreenshot: () => callScene('sanctuary', 'capture'),
+  toggleSanctuaryMusic: () => callScene('sanctuary', 'toggleMusic'),
+  toggleSanctuaryMute: () => callScene('sanctuary', 'toggleMute'),
+  toggleSanctuarySfx: () => callScene('sanctuary', 'toggleSfx'),
+  setSanctuaryMusicMood: (m) => callScene('sanctuary', 'setMusicMood', m),
+  openMateoCard: () => callScene('sanctuary', 'openMateoCard'),
+  closeMateoCard: () => callScene('sanctuary', 'closeMateoCard'),
+  petMateoFromCard: () => callScene('sanctuary', 'petMateoFromCard'),
   toggleFullscreen: () =>
     document.fullscreenElement
       ? document.exitFullscreen()
       : document.documentElement.requestFullscreen(),
+  toggleCRT: () => {
+    const on = document.body.classList.toggle('crt');
+    const btn = document.getElementById('crt-btn');
+    if (btn) btn.textContent = on ? 'CRT: ON' : 'CRT: OFF';
+  },
   toggleHomeSnow: (b) => {
     const p = document.body.classList.toggle('snow-paused');
     b.setAttribute('aria-pressed', p);
@@ -116,27 +166,38 @@ for (let i = 0; i < 48; i++) {
   snow.append(f);
 }
 
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+    setInputMode('touch');
+  } else {
+    setInputMode('keyboard-mouse');
+  }
+}, { passive: true });
+
 window.addEventListener('keydown', (e) => {
+  setInputMode('keyboard-mouse');
   if (e.target.closest('input,select,textarea')) return;
   if (e.code === 'Space' && e.target.closest('button,a,summary')) return;
-  if (e.key === 'Escape' && view === 'sanctuary' && sanctuary.handleEscape()) return;
-  if (['Escape', 'm', 'M', '0'].includes(e.key)) switchView('home');
-  if (e.key === '1') switchView('tree');
-  if (e.key === '2') switchView('hachiware');
-  if (e.key === '3') switchView('lakeside');
-  if (e.key === '4') switchView('bridge');
-  if (e.key === '5') switchView('sanctuary');
+  if (e.key === 'Escape' && view === 'sanctuary' && getLoadedScene('sanctuary')?.handleEscape?.()) return;
+  if (['Escape', 'm', 'M', '0'].includes(e.key)) window.switchView('home');
+  if (e.key === '1') window.switchView('tree');
+  if (e.key === '2') window.switchView('hachiware');
+  if (e.key === '3') window.switchView('lakeside');
+  if (e.key === '4') window.switchView('bridge');
+  if (e.key === '5') window.switchView('sanctuary');
   if (e.code === 'Space') {
     if (view === 'sanctuary') return;
     e.preventDefault();
-    if (view === 'tree') tree.pause();
-    if (view === 'hachiware') hachi.play();
-    if (view === 'lakeside') lakeside.play();
-    if (view === 'bridge') bridge.pause();
+    if (view === 'tree') getLoadedScene('tree')?.pause?.();
+    if (view === 'hachiware') getLoadedScene('hachiware')?.play?.();
+    if (view === 'lakeside') getLoadedScene('lakeside')?.play?.();
+    if (view === 'bridge') getLoadedScene('bridge')?.pause?.();
   }
 });
 
 window.addEventListener('pagehide', () => {
   deactivateView(view);
-  sanctuary.dispose();
+  for (const mod of loadedModules.values()) {
+    mod?.dispose?.();
+  }
 });

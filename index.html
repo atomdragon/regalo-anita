@@ -544,7 +544,23 @@
     #lakeside-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:5/6;max-height:none;object-fit:contain;background:#070b10;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;}
     #bridge-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:6/7;max-height:none;object-fit:contain;background:#100b1a;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;touch-action:none;cursor:crosshair;}
     .sanctuary-stage-wrap {position:relative;width:100%;height:100%;flex:1;overflow:hidden;}
-    #sanctuary-canvas {display:block;width:100%;height:100%;background:#0f172a;touch-action:none;image-rendering:pixelated;}
+    #sanctuary-canvas {position:relative;z-index:1;display:block;width:100%;height:100%;background:#0f172a;touch-action:none;image-rendering:pixelated;}
+    #maze3d-canvas {position:absolute;inset:0;z-index:3;display:none;width:100%;height:100%;background:#05070e;touch-action:none;}
+    #maze3d-vignette {position:absolute;inset:0;z-index:4;display:none;pointer-events:none;background:radial-gradient(circle at center,transparent 34%,rgba(2,6,18,0.88) 100%);transition:opacity .12s linear;}
+    #maze3d-static-canvas {position:absolute;inset:0;z-index:5;display:none;width:100%;height:100%;pointer-events:none;image-rendering:pixelated;mix-blend-mode:screen;}
+    .maze-status-group {display:flex;align-items:center;gap:8px;flex-wrap:wrap;pointer-events:auto;}
+    .maze-battery-pill {background:rgba(15,23,42,0.78);backdrop-filter:blur(8px);color:#f0f9ff;border:1px solid rgba(125,211,252,0.45);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:bold;display:inline-flex;align-items:center;gap:7px;}
+    .maze-battery-track {width:56px;height:8px;border-radius:999px;background:rgba(255,255,255,0.18);overflow:hidden;}
+    .maze-battery-fill {display:block;width:100%;height:100%;background:#38bdf8;transition:width .12s,background .2s;}
+    #maze-threat-badge {transition:all .2s;}
+    #maze-threat-badge.alert {background:rgba(127,29,29,0.86);border-color:#fb7185;color:#fecdd3;box-shadow:0 0 16px rgba(244,63,94,0.45);}
+    .maze-touch-controls {display:none;position:absolute;bottom:16px;left:16px;right:16px;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:11;}
+    .maze-joystick {position:relative;width:104px;height:104px;border-radius:50%;background:rgba(15,23,42,0.58);border:2px solid rgba(125,211,252,0.55);backdrop-filter:blur(6px);pointer-events:auto;touch-action:none;display:grid;place-items:center;}
+    .maze-joystick-knob {width:42px;height:42px;border-radius:50%;background:rgba(186,230,253,0.88);border:2px solid #0284c7;box-shadow:0 4px 12px rgba(2,132,199,0.4);pointer-events:none;}
+    .maze-touch-actions {display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:auto;}
+    .maze-touch-btn {background:rgba(15,23,42,0.82);backdrop-filter:blur(6px);color:#f0f9ff;border:1px solid #7dd3fc;border-radius:999px;padding:11px 16px;min-height:46px;font:inherit;font-size:13px;font-weight:bold;cursor:pointer;touch-action:none;}
+    .maze-touch-btn.primary {background:rgba(14,116,144,0.9);border-color:#bae6fd;font-size:14px;padding:12px 20px;}
+    .maze-touch-btn:active {transform:scale(0.96);}
     .sanctuary-hud-top {position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none;z-index:10;flex-wrap:wrap;}
     .sanctuary-hud-group {display:flex;align-items:center;gap:6px;flex-wrap:wrap;pointer-events:auto;}
     .sanctuary-pill {background:rgba(15,23,42,0.68);backdrop-filter:blur(8px);color:#f0f9ff;border:1px solid rgba(186,230,253,0.4);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:bold;display:inline-flex;align-items:center;gap:6px;}
@@ -596,7 +612,8 @@
     #lakeside-status:empty {display:none;}
     .lakeside-audio-card,.bridge-audio-card {width:100%;}
     @media (hover: none) and (pointer: coarse), (max-width: 850px) {
-      .sanctuary-touch {display:flex;}
+      .sanctuary-touch[data-visible="true"] {display:flex;}
+      .maze-touch-controls[data-visible="true"] {display:flex;}
       .sanctuary-hud-bottom-right {bottom:74px;}
     }
     @media(max-width:850px){
@@ -747,7 +764,7 @@
         <button onclick="resetTreeCamera()">Restablecer cámara</button><button onclick="takeTreeScreenshot()">📸 Captura</button>
         <button onclick="switchView('hachiware')">🐱 Ir a Hachiware ➔</button>
       </div>
-      <aside class="tree-music" aria-labelledby="tree-music-title"><h2 id="tree-music-title">Last Christmas · Wham!</h2><audio id="tree-music-audio" controls preload="metadata" aria-label="Last Christmas de Wham!"><source src="music/last-christmas.mp3" type="audio/mpeg"></audio></aside>
+      <aside class="tree-music" aria-labelledby="tree-music-title"><h2 id="tree-music-title">Last Christmas · Wham!</h2><audio id="tree-music-audio" controls preload="none" aria-label="Last Christmas de Wham!"><source src="music/last-christmas.mp3" type="audio/mpeg"></audio></aside>
     </section>
 
     <!-- VISTA 2: HACHIWARE ASCII -->
@@ -789,7 +806,7 @@
               <span id="hachi-duration">--:--</span>
             </div>
 
-            <audio id="hachiware-audio" preload="auto">
+            <audio id="hachiware-audio" preload="none">
               <source src="music/hitorigotsu.mp3" type="audio/mpeg">
               <source src="music/Chiikawa%20canci%C3%B3n%20sub%20espa%C3%B1ol%20Hitorigotsu%20chiikawa%20ending%20%23chiikawa%20%23hachiware%20-%20EnzoInTheStars.m4a" type="audio/mp4">
             </audio>
@@ -848,7 +865,7 @@
             <span id="lakeside-duration">--:--</span>
           </div>
 
-          <audio id="lakeside-audio" preload="auto">
+          <audio id="lakeside-audio" preload="none">
             <source src="music/spread-your-wings.mp3" type="audio/mpeg">
           </audio>
         </div>
@@ -894,7 +911,7 @@
           </div>
           <p id="bridge-audio-status" class="bridge-hint" role="status"></p>
 
-          <audio id="bridge-audio" preload="auto" loop>
+          <audio id="bridge-audio" preload="none" loop>
             <source src="music/under-pressure.mp3" type="audio/mpeg">
           </audio>
         </div>
@@ -905,10 +922,21 @@
     <section id="view-sanctuary" class="view-panel">
       <div class="sanctuary-stage-wrap">
         <canvas id="sanctuary-canvas" aria-label="Aventura interactiva con Sailor Venus, Mew y Caramelo"></canvas>
+        <canvas id="maze3d-canvas" aria-label="Laberinto 3D en primera persona hacia Mew"></canvas>
+        <div id="maze3d-vignette" aria-hidden="true"></div>
+        <canvas id="maze3d-static-canvas" aria-hidden="true"></canvas>
 
         <div class="sanctuary-hud-top">
           <div class="sanctuary-hud-group">
             <span id="sanctuary-phase-label" class="sanctuary-pill" role="status"></span>
+            <div id="maze-hud-status" class="maze-status-group">
+              <span class="maze-battery-pill" title="Batería de linterna">
+                <span class="maze-battery-track"><span id="maze-battery-fill" class="maze-battery-fill"></span></span>
+                <span id="maze-battery-label">🔦 100%</span>
+              </span>
+              <span id="maze-threat-badge" class="sanctuary-pill">👁 En penumbra</span>
+              <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryToggleFlashlight()" id="maze-flashlight-hud-btn">🔦 Linterna (F)</button>
+            </div>
             <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryHint()" id="sanctuary-hint-btn">✨ Luz de Mew (H)</button>
             <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryAtmosphere()" id="sanctuary-atmo-btn">☀️ Mañana Celeste</button>
           </div>
@@ -935,7 +963,7 @@
           </div>
         </div>
 
-        <div class="sanctuary-touch" aria-label="Controles táctiles">
+        <div class="sanctuary-touch" id="sanctuary-touch-controls" data-visible="false" aria-label="Controles táctiles del santuario">
           <div class="dpad">
             <button type="button" class="dpad-up" data-dpad="up" aria-label="Arriba">▲</button>
             <button type="button" class="dpad-left" data-dpad="left" aria-label="Izquierda">◀</button>
@@ -948,24 +976,35 @@
           </div>
         </div>
 
+        <div class="maze-touch-controls" id="maze-touch-controls" data-visible="true" aria-label="Controles táctiles en primera persona">
+          <div id="maze-joystick" class="maze-joystick" role="application" aria-label="Joystick de movimiento">
+            <div id="maze-joystick-knob" class="maze-joystick-knob"></div>
+          </div>
+          <div class="maze-touch-actions">
+            <button type="button" class="maze-touch-btn" id="maze-touch-hint">✨ Luz de Mew</button>
+            <button type="button" class="maze-touch-btn" id="maze-touch-sprint">⚡ Correr</button>
+            <button type="button" class="maze-touch-btn primary" onclick="sanctuaryToggleFlashlight()" id="maze-touch-flashlight">🔦 Apagar</button>
+          </div>
+        </div>
+
         <div id="sanctuary-start-overlay" class="sanctuary-start-overlay" role="dialog" aria-modal="true" aria-labelledby="sanctuary-start-title">
           <div class="sanctuary-start-card">
             <div class="sanctuary-start-head">
               <img src="images/sprites/venus_portrait.png" alt="Sailor Venus" width="56" height="66" />
               <div>
                 <h2 id="sanctuary-start-title">El Jardín de Mew y Caramelo</h2>
-                <p>Recorre el laberinto encantado con Sailor Venus hasta encontrar a Mew y entra al Santuario Celeste junto a Caramelo, Cielo, Luffy y Mateo (un perrito tímido al que puedes acercarte con calma entre sus flores celestes).</p>
+                <p>Cruza en primera persona un laberinto oscuro lleno de tensión hasta encontrar a Mew. Cuida tu linterna, evita a la sombra que acecha entre pasillos y entra finalmente al Santuario Celeste junto a Caramelo, Cielo, Luffy y Mateo.</p>
               </div>
             </div>
 
             <div class="sanctuary-controls-grid" aria-label="Controles del juego">
-              <div><span class="sanctuary-key">WASD / Flechas / Clic</span><span>Caminar o nadar</span></div>
-              <div><span class="sanctuary-key">Shift</span><span>Correr suave</span></div>
-              <div><span class="sanctuary-key">Espacio / Z</span><span>Saltar</span></div>
+              <div><span class="sanctuary-key">WASD / Flechas / Joystick</span><span>Caminar (Shift para correr)</span></div>
+              <div><span class="sanctuary-key">Clic / Arrastrar / Deslizar</span><span>Mirar alrededor en 3D</span></div>
+              <div><span class="sanctuary-key">F / Clic der. / Botón</span><span>Encender o apagar linterna</span></div>
+              <div><span class="sanctuary-key">H</span><span>Destello guía de Mew</span></div>
+              <div><span class="sanctuary-key">Espacio / Z</span><span>Saltar (Santuario)</span></div>
               <div><span class="sanctuary-key">E / Clic / Mantener</span><span>Saludar o acariciar con calma</span></div>
-              <div><span class="sanctuary-key">C</span><span>Descansar con ellos</span></div>
-              <div><span class="sanctuary-key">H</span><span>Luz guía de Mew</span></div>
-              <div><span class="sanctuary-key">T</span><span>Día / Atardecer / Noche</span></div>
+              <div><span class="sanctuary-key">C / T</span><span>Descansar / Día, tarde, noche</span></div>
               <div><span class="sanctuary-key">P / G</span><span>Música / Ver colisiones</span></div>
             </div>
 
@@ -974,13 +1013,16 @@
                 <select id="sanctuary-mood-select" onchange="setSanctuaryMusicMood(this.value)">
                   <option value="auto">Automática según el lugar</option>
                   <option value="sanctuary">Santuario (piano cálido y brisa)</option>
-                  <option value="maze">Laberinto (celesta tranquila)</option>
+                  <option value="maze">Laberinto (tensión FNAF .mp3)</option>
                 </select>
               </label>
               <button type="button" class="sanctuary-hud-btn" onclick="toggleSanctuarySfx()" id="sanctuary-sfx-btn">✨ Efectos: ON</button>
             </div>
 
-            <button type="button" class="sanctuary-start-btn" onclick="startSanctuaryGame()">✨ Comenzar aventura</button>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button type="button" class="sanctuary-start-btn" style="flex:1 1 220px;" onclick="startSanctuaryGame()">✨ Comenzar aventura</button>
+              <button type="button" class="sanctuary-hud-btn" id="sanctuary-direct-btn" style="display:none;min-height:46px;padding:12px 18px;" onclick="enterSanctuaryDirect()">🌸 Ir al Santuario</button>
+            </div>
           </div>
         </div>
 
@@ -1010,6 +1052,6 @@
   <div id="toast">Notificación</div>
 
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
-  <script type="module" src="js/app.js?v=20261206-1"></script>
+  <script type="module" src="js/app.js?v=20261207-1"></script>
 </body>
 </html>

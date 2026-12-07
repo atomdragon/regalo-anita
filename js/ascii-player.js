@@ -28,11 +28,10 @@ export function createAsciiPlayer({
   let loading = null;
   let raf = 0;
 
-  clip.src = videoSrc;
   clip.muted = true;
   clip.loop = true;
   clip.playsInline = true;
-  clip.preload = 'auto';
+  clip.preload = 'none';
 
   canvas.width = crop.width;
   canvas.height = crop.height;
@@ -47,6 +46,10 @@ export function createAsciiPlayer({
 
   async function load() {
     if (clip.readyState >= 2) return;
+    if (!clip.getAttribute('src')) {
+      clip.src = videoSrc;
+      clip.preload = 'auto';
+    }
     if (!loading) {
       loading = new Promise((resolve, reject) => {
         const cleanup = () => {
@@ -195,12 +198,15 @@ export function createAsciiPlayer({
     link.click();
   }
 
+  const lifecycle = new AbortController();
+  const { signal } = lifecycle;
+
   clip.addEventListener('seeked', () => {
     if (active) draw();
-  });
+  }, { signal });
   clip.addEventListener('loadeddata', () => {
     if (active) draw();
-  });
+  }, { signal });
 
   audio.addEventListener('play', () => {
     if (active) {
@@ -209,7 +215,7 @@ export function createAsciiPlayer({
     }
     updateButtons();
     if (!raf) loop();
-  });
+  }, { signal });
 
   audio.addEventListener('pause', () => {
     clip.pause();
@@ -218,18 +224,31 @@ export function createAsciiPlayer({
     cancelAnimationFrame(raf);
     raf = 0;
     update();
-  });
+  }, { signal });
 
   audio.addEventListener('ended', () => {
     updateButtons();
     status.textContent = 'Fin de la canción. Puedes volver a escucharla.';
-  });
+  }, { signal });
 
-  audio.addEventListener('loadedmetadata', update);
-  audio.addEventListener('seeked', update);
+  audio.addEventListener('loadedmetadata', update, { signal });
+  audio.addEventListener('seeked', update, { signal });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) audio.pause();
-  });
+  }, { signal });
 
-  return { audio, show, play, restart, seek, mute, capture, update };
+  function dispose() {
+    show(false);
+    cancelAnimationFrame(raf);
+    raf = 0;
+    lifecycle.abort();
+    loading = null;
+    if (clip.getAttribute('src')) {
+      clip.pause();
+      clip.removeAttribute('src');
+      clip.load();
+    }
+  }
+
+  return { audio, show, play, restart, seek, mute, capture, update, dispose };
 }
