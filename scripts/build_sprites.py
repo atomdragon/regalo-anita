@@ -408,6 +408,7 @@ def draw_pixel_sign(word: str) -> Image.Image:
         "L": ["100", "100", "100", "100", "111"],
         "O": ["111", "101", "101", "101", "111"],
         "I": ["111", "010", "010", "010", "111"],
+        "T": ["111", "010", "010", "010", "010"],
     }
     px = 2
     text_w = len(word) * 4 - 1
@@ -764,6 +765,54 @@ def build_mugiwara_ship():
     }
 
 
+def build_mateo():
+    """Empaqueta cuadros curados del Pastor Australiano (64x64) para Mateo."""
+    src = Image.open(OUT_IMG_DIR / "Australian_Shepherd_64x64_FREE.png").convert("RGBA")
+    cell_w, cell_h = 64, 64
+
+    def cell(row: int, col: int):
+        return src.crop((col * cell_w, row * cell_h, (col + 1) * cell_w, (row + 1) * cell_h))
+
+    # Retrato feliz centrado para tarjeta y dialogos (R19 C1: carita feliz frontal)
+    portrait_src = cell(19, 1).crop((18, 13, 47, 51))
+    portrait_img = portrait_src.resize((portrait_src.width * 3, portrait_src.height * 3), Image.Resampling.NEAREST)
+    portrait_img.save(OUT_IMG_DIR / "mateo_portrait.png")
+
+    frames_spec = {
+        "hidden": [cell(26, 0), cell(26, 1), cell(24, 0), cell(24, 1)],
+        "shy": [cell(28, 2), cell(28, 3), cell(18, 2), cell(18, 3)],
+        "peek": [cell(0, 0), cell(0, 4), cell(32, 0), cell(32, 2)],
+        "walk": [cell(6, c) for c in range(6)],
+        "walk_down": [cell(4, c) for c in range(6)],
+        "wag": [cell(14, 1), cell(14, 2), cell(14, 3), cell(12, 2), cell(12, 3)],
+        "happy": [cell(19, 0), cell(19, 1), cell(19, 2), cell(22, 1), cell(22, 2)],
+        "jump": [cell(10, 1), cell(10, 2), cell(10, 3)],
+    }
+
+    ordered = []
+    anims = {}
+    for name, imgs in frames_spec.items():
+        idxs = []
+        for im in imgs:
+            idxs.append(len(ordered))
+            ordered.append(im)
+        anims[name] = idxs
+
+    atlas = Image.new("RGBA", (cell_w * len(ordered), cell_h), (0, 0, 0, 0))
+    for i, im in enumerate(ordered):
+        atlas.paste(im, (i * cell_w, 0), im)
+    atlas.save(OUT_IMG_DIR / "mateo_australian_shepherd.png")
+
+    return {
+        "src": "images/sprites/mateo_australian_shepherd.png",
+        "portrait": "images/sprites/mateo_portrait.png",
+        "cellW": cell_w,
+        "cellH": cell_h,
+        "frames": len(ordered),
+        "anims": anims,
+    }
+
+
 def main():
     OUT_IMG_DIR.mkdir(parents=True, exist_ok=True)
     water = build_water_assets()
@@ -772,11 +821,13 @@ def main():
         "mew": build_mew(),
         "puppy": build_puppy(),
         "cielo": build_cielo(),
+        "mateo": build_mateo(),
         "luffy": build_luffy(),
         "mugiwaraShip": build_mugiwara_ship(),
         "sakuraTree": build_sakura_tree(),
         "doghouse": build_doghouse("CARAMELO", "doghouse_caramelo.png", sky_roof=False),
         "doghouseCielo": build_doghouse("CIELO", "doghouse_cielo.png", sky_roof=True),
+        "doghouseMateo": build_doghouse("MATEO", "doghouse_mateo.png", sky_roof=True),
         "sakuraPetals": build_sakura_petals(),
         "waterRipples": water["ripples"],
         "waterSplash": water["splash"],

@@ -9,3 +9,5 @@
 - [0004 — Escena interactiva «Sunset Bridge» en trama halftone](0004-sunset-bridge.md): aceptada.
 
 - [0005 — Escena interactiva «El Jardín de Mew y Caramelo»](0005-santuario-celeste.md): aceptada.
+
+- [0006 — Incorporación de Mateo, optimización de carga y ciclo de vida](0006-mateo-santuario.md): aceptada.

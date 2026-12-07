@@ -3,12 +3,44 @@ import * as tree from './tree.js?v=20261201-1';
 import * as hachi from './hachiware.js?v=20261201-1';
 import * as lakeside from './lakeside.js?v=20261201-1';
 import * as bridge from './sunset-bridge.js?v=20261202-2';
-import * as sanctuary from './sanctuary.js?v=20261204-1';
+import * as sanctuary from './sanctuary.js?v=20261206-1';
 import { showTreeMusic } from './tree-music.js?v=20261201-1';
 
 let view = 'home';
 
+function deactivateView(name) {
+  if (name === 'tree') {
+    tree.show(false);
+    showTreeMusic(false);
+  } else if (name === 'hachiware') {
+    hachi.show(false);
+  } else if (name === 'lakeside') {
+    lakeside.show(false);
+  } else if (name === 'bridge') {
+    bridge.show(false);
+  } else if (name === 'sanctuary') {
+    sanctuary.show(false);
+  }
+}
+
+function activateView(name) {
+  if (name === 'tree') {
+    tree.show(true);
+    showTreeMusic(true);
+  } else if (name === 'hachiware') {
+    hachi.show(true);
+  } else if (name === 'lakeside') {
+    lakeside.show(true);
+  } else if (name === 'bridge') {
+    bridge.show(true);
+  } else if (name === 'sanctuary') {
+    sanctuary.show(true);
+  }
+}
+
 window.switchView = function (name) {
+  const prev = view;
+  if (prev !== name) deactivateView(prev);
   view = name;
   document.body.classList.toggle('home-mode', name === 'home');
   document.body.classList.toggle('sanctuary-mode', name === 'sanctuary');
@@ -20,12 +52,7 @@ window.switchView = function (name) {
     if (b.id === 'tab-' + name) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
-  tree.show(name === 'tree');
-  showTreeMusic(name === 'tree');
-  hachi.show(name === 'hachiware');
-  lakeside.show(name === 'lakeside');
-  bridge.show(name === 'bridge');
-  sanctuary.show(name === 'sanctuary');
+  activateView(name);
   document.querySelector(name === 'home' ? '#home-title' : '#tab-' + name)?.focus({ preventScroll: true });
 };
 
@@ -67,6 +94,9 @@ Object.assign(window, {
   toggleSanctuaryMute: sanctuary.toggleMute,
   toggleSanctuarySfx: sanctuary.toggleSfx,
   setSanctuaryMusicMood: sanctuary.setMusicMood,
+  openMateoCard: sanctuary.openMateoCard,
+  closeMateoCard: sanctuary.closeMateoCard,
+  petMateoFromCard: sanctuary.petMateoFromCard,
   toggleFullscreen: () =>
     document.fullscreenElement
       ? document.exitFullscreen()
@@ -89,6 +119,7 @@ for (let i = 0; i < 48; i++) {
 window.addEventListener('keydown', (e) => {
   if (e.target.closest('input,select,textarea')) return;
   if (e.code === 'Space' && e.target.closest('button,a,summary')) return;
+  if (e.key === 'Escape' && view === 'sanctuary' && sanctuary.handleEscape()) return;
   if (['Escape', 'm', 'M', '0'].includes(e.key)) switchView('home');
   if (e.key === '1') switchView('tree');
   if (e.key === '2') switchView('hachiware');
@@ -103,4 +134,9 @@ window.addEventListener('keydown', (e) => {
     if (view === 'lakeside') lakeside.play();
     if (view === 'bridge') bridge.pause();
   }
+});
+
+window.addEventListener('pagehide', () => {
+  deactivateView(view);
+  sanctuary.dispose();
 });

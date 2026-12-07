@@ -569,6 +569,19 @@
     .sanctuary-start-audio {display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13px;}
     .sanctuary-start-btn {background:linear-gradient(135deg,#38bdf8,#f472b6);color:#fff;border:0;border-radius:999px;padding:12px 24px;font:inherit;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 8px 20px rgba(56,189,248,0.35);transition:transform .15s;}
     .sanctuary-start-btn:hover {transform:translateY(-2px);}
+    .mateo-card-overlay {position:absolute;inset:0;background:rgba(15,23,42,0.56);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:28;transition:opacity .25s;}
+    .mateo-card-overlay.hidden {opacity:0;pointer-events:none;}
+    .mateo-card {position:relative;width:min(460px,100%);max-height:90%;overflow-y:auto;background:linear-gradient(160deg,#ffffff 35%,#eaf7ff 100%);color:#244b6b;border:2px solid #7dd3fc;border-radius:24px;padding:24px;box-shadow:0 22px 52px rgba(15,23,42,0.42);display:flex;flex-direction:column;gap:16px;}
+    .mateo-card-close {position:absolute;top:12px;right:12px;width:36px;height:36px;border-radius:50%;border:1px solid #bae6fd;background:#fff;color:#244b6b;font-weight:bold;cursor:pointer;display:grid;place-items:center;}
+    .mateo-card-close:hover {background:#e0f2fe;}
+    .mateo-card-header {display:flex;align-items:center;gap:14px;padding-right:32px;}
+    .mateo-card-header img {width:72px;height:86px;object-fit:contain;image-rendering:pixelated;border-radius:16px;background:#f0f9ff;border:1px solid #bae6fd;padding:6px;flex:0 0 auto;}
+    .mateo-card-badge {display:inline-block;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:bold;margin-bottom:6px;}
+    .mateo-card-header h3 {margin:0;font-size:20px;color:#146b9d;}
+    .mateo-card-body {background:rgba(255,255,255,0.88);border:1px solid #c8e4f2;border-radius:16px;padding:14px 16px;font-size:15px;line-height:1.6;color:#244b6b;}
+    .mateo-card-actions {display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;}
+    .mateo-card-actions .sanctuary-start-btn {flex:1 1 200px;font-size:14px;padding:11px 18px;}
+    .mateo-card-actions .sanctuary-hud-btn {min-height:44px;padding:10px 16px;font-size:13px;}
     .sanctuary-touch {display:none;position:absolute;bottom:14px;left:14px;right:14px;justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:11;}
     .dpad {display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:6px;pointer-events:auto;}
     .dpad button,.touch-actions button {background:rgba(255,255,255,0.82);backdrop-filter:blur(4px);color:#244b6b;border:1px solid #85bad8;border-radius:14px;font:inherit;font-size:15px;font-weight:bold;cursor:pointer;touch-action:manipulation;}
@@ -941,7 +954,7 @@
               <img src="images/sprites/venus_portrait.png" alt="Sailor Venus" width="56" height="66" />
               <div>
                 <h2 id="sanctuary-start-title">El Jardín de Mew y Caramelo</h2>
-                <p>Recorre el laberinto encantado con Sailor Venus hasta encontrar a Mew y entra al Santuario Celeste junto a Caramelo. ¡También puedes nadar en el lago para descubrir a alguien especial!</p>
+                <p>Recorre el laberinto encantado con Sailor Venus hasta encontrar a Mew y entra al Santuario Celeste junto a Caramelo, Cielo, Luffy y Mateo (un perrito tímido al que puedes acercarte con calma entre sus flores celestes).</p>
               </div>
             </div>
 
@@ -949,7 +962,7 @@
               <div><span class="sanctuary-key">WASD / Flechas / Clic</span><span>Caminar o nadar</span></div>
               <div><span class="sanctuary-key">Shift</span><span>Correr suave</span></div>
               <div><span class="sanctuary-key">Espacio / Z</span><span>Saltar</span></div>
-              <div><span class="sanctuary-key">E / Clic</span><span>Saludar / Acariciar</span></div>
+              <div><span class="sanctuary-key">E / Clic / Mantener</span><span>Saludar o acariciar con calma</span></div>
               <div><span class="sanctuary-key">C</span><span>Descansar con ellos</span></div>
               <div><span class="sanctuary-key">H</span><span>Luz guía de Mew</span></div>
               <div><span class="sanctuary-key">T</span><span>Día / Atardecer / Noche</span></div>
@@ -970,6 +983,26 @@
             <button type="button" class="sanctuary-start-btn" onclick="startSanctuaryGame()">✨ Comenzar aventura</button>
           </div>
         </div>
+
+        <div id="mateo-card-modal" class="mateo-card-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="mateo-card-title">
+          <div class="mateo-card">
+            <button type="button" class="mateo-card-close" id="mateo-card-close-btn" onclick="closeMateoCard()" aria-label="Cerrar tarjeta de Mateo">✕</button>
+            <div class="mateo-card-header">
+              <img src="images/sprites/mateo_portrait.png" alt="Mateo, Pastor Australiano" width="72" height="86" />
+              <div>
+                <span class="mateo-card-badge">🐾 Confianza al 100% · Rincón de Mateo</span>
+                <h3 id="mateo-card-title">Mateo salió a saludarte</h3>
+              </div>
+            </div>
+            <div class="mateo-card-body">
+              <p id="mateo-card-message">«Al principio me escondo un poquito entre mis flores celestes, pero cuando te acercas con tanta calma y cariño siento que este rincón es mi hogar. Gracias por tener paciencia conmigo, Anita: prometo mover la cola cada vez que vuelvas y acompañarte siempre junto a Mew, Caramelo y Cielo.»</p>
+            </div>
+            <div class="mateo-card-actions">
+              <button type="button" class="sanctuary-start-btn" onclick="petMateoFromCard()">💛 Dar una caricia a Mateo</button>
+              <button type="button" class="sanctuary-hud-btn" onclick="closeMateoCard()">🌸 Seguir paseando</button>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -977,6 +1010,6 @@
   <div id="toast">Notificación</div>
 
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
-  <script type="module" src="js/app.js?v=20261204-1"></script>
+  <script type="module" src="js/app.js?v=20261206-1"></script>
 </body>
 </html>

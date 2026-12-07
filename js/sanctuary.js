@@ -1,8 +1,8 @@
 // Escena interactiva 2.5D: Pantalla completa, controles iniciales y doble capa de colision
 // Ver: docs/decisions/0005-santuario-celeste.md
 
-import { SPRITE_DATA } from './sprite-data.js?v=20261204-1';
-import * as music from './ambient-music.js?v=20261204-1';
+import { SPRITE_DATA } from './sprite-data.js?v=20261206-1';
+import * as music from './ambient-music.js?v=20261206-1';
 
 const TAU = Math.PI * 2;
 
@@ -31,6 +31,15 @@ const SHIP = { x: 1085, y: 535 }; // centro del Barco de los Mugiwara en el lago
 const DOCK = { x0: 768, y0: 624, x1: 960, y1: 696 };
 const DOGHOUSE = { x: 380, y: 505 }; // ancla inferior centrada de doghouse_caramelo.png
 const DOGHOUSE_CIELO = { x: 1235, y: 770 }; // nueva casita celeste de Cielo en la isla del lago
+export const DOGHOUSE_MATEO = { x: 310, y: 905 }; // refugio tranquilo de Mateo en el rincon suroeste
+export const MATEO_BUSH = { x: 404, y: 912 }; // arbusto con flor celeste junto a la casita de Mateo
+
+export const MATEO_TRUST = {
+  CURIOUS_THRESHOLD: 35,
+  HAPPY_THRESHOLD: 80,
+  FAST_TAP_WINDOW_S: 0.55,
+  HOLD_TICK_INTERVAL_S: 0.38,
+};
 
 const TREES = [
   { x: 250, y: 310, phase: 0 },
@@ -82,6 +91,157 @@ const LUFFY_MESSAGES = [
   'Luffy vigila el horizonte desde la cubierta moviendo la cola.',
   '¡Guau, guau! ¿Trajiste carne o quieres navegar por el lago?',
 ];
+
+const MATEO_CALM_MESSAGES = [
+  'Mateo mueve apenitas las orejas desde su arbusto celeste...',
+  '¡Mira! Mateo asoma la cabecita con curiosidad al sentir tu calma.',
+  'Mateo olfatea tus pasitos suaves y empieza a mover la cola.',
+];
+
+const MATEO_HAPPY_MESSAGES = [
+  '¡Guau~! Mateo sale moviendo la cola muy feliz para saludarte. 💙',
+  'Mateo da saltitos alegres junto a su flor celeste y pide mimos.',
+  '¡Qué alegría! Mateo confía plenamente en ti y no deja de mover la colita.',
+];
+
+export function getMateoMoodForTrust(trust) {
+  if (trust >= MATEO_TRUST.HAPPY_THRESHOLD) return 'happy';
+  if (trust >= MATEO_TRUST.CURIOUS_THRESHOLD) return 'curious';
+  return 'hidden';
+}
+
+export function createMateoState() {
+  return {
+    homeX: 398,
+    homeY: 914,
+    x: 398,
+    y: 914,
+    facing: 1,
+    moving: false,
+    trust: 0,
+    mood: 'hidden',
+    startleTimer: 0,
+    bushRustle: 0,
+    lastTapTime: -10,
+    happyBarkTimer: 0,
+    cardOpened: false,
+    cardPending: false,
+    animTime: 0,
+    reactionBubble: '',
+    reactionTimer: 0,
+  };
+}
+
+export function interactMateo(m, nowSec, mode = 'tap') {
+  if (mode === 'hold') {
+    const prevTrust = m.trust;
+    m.trust = Math.min(100, m.trust + 12);
+    m.startleTimer = 0;
+    m.mood = getMateoMoodForTrust(m.trust);
+    m.bushRustle = 0.4;
+    m.reactionBubble = m.mood === 'happy' ? '♥' : '✨';
+    m.reactionTimer = 0.9;
+    const justUnlocked = prevTrust < MATEO_TRUST.HAPPY_THRESHOLD && m.mood === 'happy';
+    if (m.mood === 'happy') m.happyBarkTimer = 1.1;
+    if (justUnlocked) m.cardPending = true;
+    return { outcome: justUnlocked ? 'unlocked' : 'calm', trust: m.trust, mood: m.mood, openCard: justUnlocked };
+  }
+
+  if (mode === 'pet') {
+    m.trust = Math.min(100, Math.max(m.trust, MATEO_TRUST.HAPPY_THRESHOLD) + 6);
+    m.startleTimer = 0;
+    m.mood = getMateoMoodForTrust(m.trust);
+    m.bushRustle = 0.4;
+    m.happyBarkTimer = 1.2;
+    m.reactionBubble = '♥';
+    m.reactionTimer = 1.3;
+    return { outcome: 'happy', trust: m.trust, mood: m.mood, openCard: false };
+  }
+
+  const dtTap = nowSec - m.lastTapTime;
+  m.lastTapTime = nowSec;
+  if (m.trust < MATEO_TRUST.HAPPY_THRESHOLD && dtTap >= 0 && dtTap < MATEO_TRUST.FAST_TAP_WINDOW_S) {
+    m.trust = Math.max(0, m.trust - 6);
+    m.mood = 'startled';
+    m.startleTimer = 1.15;
+    m.bushRustle = 0.65;
+    m.reactionBubble = '...';
+    m.reactionTimer = 1.15;
+    return { outcome: 'startled', trust: m.trust, mood: m.mood, openCard: false };
+  }
+
+  const prevTrust = m.trust;
+  const gain = m.trust >= MATEO_TRUST.HAPPY_THRESHOLD ? 8 : 18;
+  m.trust = Math.min(100, m.trust + gain);
+  m.startleTimer = 0;
+  m.mood = getMateoMoodForTrust(m.trust);
+  m.bushRustle = 0.45;
+  m.reactionBubble = m.mood === 'happy' ? '♥' : m.mood === 'curious' ? '¿hm?' : '✨';
+  m.reactionTimer = 1.25;
+
+  if (m.mood === 'happy') {
+    m.happyBarkTimer = 1.15;
+    const justUnlocked = prevTrust < MATEO_TRUST.HAPPY_THRESHOLD;
+    const shouldOpen = justUnlocked || !m.cardOpened;
+    if (shouldOpen) m.cardPending = true;
+    return { outcome: justUnlocked ? 'unlocked' : 'happy', trust: m.trust, mood: m.mood, openCard: shouldOpen };
+  }
+  return { outcome: 'calm', trust: m.trust, mood: m.mood, openCard: false };
+}
+
+export function stepMateo(m, dt, venusState) {
+  m.animTime += dt;
+  if (m.bushRustle > 0) m.bushRustle = Math.max(0, m.bushRustle - dt);
+  if (m.reactionTimer > 0) m.reactionTimer = Math.max(0, m.reactionTimer - dt);
+  if (m.happyBarkTimer > 0) m.happyBarkTimer = Math.max(0, m.happyBarkTimer - dt);
+
+  if (m.startleTimer > 0) {
+    m.startleTimer = Math.max(0, m.startleTimer - dt);
+    m.mood = 'startled';
+    if (m.startleTimer === 0) {
+      m.mood = getMateoMoodForTrust(m.trust);
+    }
+  }
+
+  const distVenus = Math.hypot(venusState.x - m.x, venusState.y - m.y);
+  if (distVenus <= 125 && !venusState.moving && (venusState.z || 0) <= 1 && m.startleTimer <= 0 && m.trust < 48) {
+    m.trust = Math.min(48, m.trust + 4.5 * dt);
+    m.mood = getMateoMoodForTrust(m.trust);
+  }
+
+  let targetX = m.homeX - 4;
+  let targetY = m.homeY - 2;
+  if (m.mood === 'curious') {
+    const t = Math.max(0, Math.min(1, (m.trust - MATEO_TRUST.CURIOUS_THRESHOLD) / (MATEO_TRUST.HAPPY_THRESHOLD - MATEO_TRUST.CURIOUS_THRESHOLD)));
+    targetX = m.homeX + 20 + t * 28;
+    targetY = m.homeY + 8 + t * 8;
+  } else if (m.mood === 'happy') {
+    if (venusState.resting && distVenus < 210) {
+      targetX = Math.max(64, venusState.x - 42);
+      targetY = venusState.y + 14;
+    } else {
+      targetX = m.homeX + 64;
+      targetY = m.homeY + 18;
+    }
+  }
+
+  const dx = targetX - m.x;
+  const dy = targetY - m.y;
+  const d = Math.hypot(dx, dy);
+  const speed = m.mood === 'startled' ? 95 : m.mood === 'happy' ? 88 : 52;
+  if (d > 3) {
+    const step = Math.min(d, speed * dt);
+    m.x += (dx / d) * step;
+    m.y += (dy / d) * step;
+    m.moving = true;
+    if (Math.abs(dx) > 1) m.facing = dx >= 0 ? 1 : -1;
+  } else {
+    m.moving = false;
+    if (distVenus < 200) {
+      m.facing = venusState.x >= m.x ? 1 : -1;
+    }
+  }
+}
 
 // ================= UTILIDADES DE LABERINTO Y COLISION (exportadas para tests) =================
 
@@ -256,6 +416,11 @@ export function buildSanctuaryCollisionGrid() {
   markWorldRect(DOGHOUSE_CIELO.x - 92, DOGHOUSE_CIELO.y - 28, DOGHOUSE_CIELO.x - 30, DOGHOUSE_CIELO.y - 2, CELL_SOLID);
   markWorldRect(DOGHOUSE_CIELO.x - 20, DOGHOUSE_CIELO.y - 42, DOGHOUSE_CIELO.x + 96, DOGHOUSE_CIELO.y - 2, CELL_SOLID);
 
+  // Casita de Mateo + letrero y raiz del arbusto celeste en su rincon tranquilo
+  markWorldRect(DOGHOUSE_MATEO.x - 92, DOGHOUSE_MATEO.y - 28, DOGHOUSE_MATEO.x - 30, DOGHOUSE_MATEO.y - 2, CELL_SOLID);
+  markWorldRect(DOGHOUSE_MATEO.x - 20, DOGHOUSE_MATEO.y - 42, DOGHOUSE_MATEO.x + 96, DOGHOUSE_MATEO.y - 2, CELL_SOLID);
+  markWorldRect(MATEO_BUSH.x - 16, MATEO_BUSH.y - 22, MATEO_BUSH.x + 18, MATEO_BUSH.y + 2, CELL_SOLID);
+
   // Base de cada tronco de cerezo (deja libre la copa superior para efecto 2.5D)
   for (const t of TREES) {
     markWorldRect(t.x - 22, t.y - 24, t.x + 22, t.y + 4, CELL_SOLID);
@@ -279,11 +444,22 @@ let viewH = 640;
 
 let active = false;
 let started = false;
+let mounted = false;
 let controlsModalOpen = false;
+let mateoCardOpen = false;
 let debugCollision = false;
 let rafId = 0;
 let lastNow = 0;
 let simTime = 0;
+let lifecycleAbort = null;
+let unsubscribeAudioUi = null;
+
+const mateoHold = {
+  active: false,
+  pointerId: null,
+  elapsed: 0,
+  tickAccum: 0,
+};
 
 const images = {};
 let spritesLoaded = false;
@@ -307,6 +483,7 @@ let mewMsgIdx = 0;
 let carameloMsgIdx = 0;
 let cieloMsgIdx = 0;
 let luffyMsgIdx = 0;
+let mateoMsgIdx = 0;
 
 let cam = { x: 0, y: 0 };
 
@@ -375,6 +552,8 @@ const luffy = {
   targetY: 548,
 };
 
+const mateo = createMateoState();
+
 const particles = [];
 const ripples = [];
 const splashes = [];
@@ -402,6 +581,9 @@ function loadSprites() {
     ['sakuraTree', SPRITE_DATA.sakuraTree.src],
     ['doghouse', SPRITE_DATA.doghouse.src],
     ['doghouseCielo', SPRITE_DATA.doghouseCielo.src],
+    ['doghouseMateo', SPRITE_DATA.doghouseMateo.src],
+    ['mateo', SPRITE_DATA.mateo.src],
+    ['mateoPortrait', SPRITE_DATA.mateo.portrait],
     ['sakuraPetals', SPRITE_DATA.sakuraPetals.src],
     ['waterRipples', SPRITE_DATA.waterRipples.src],
     ['waterSplash', SPRITE_DATA.waterSplash.src],
@@ -509,6 +691,7 @@ function buildSanctuaryDecor() {
     const dy = (fy - LAKE.cy) / (LAKE.ry + 28);
     if (dx * dx + dy * dy < 1.0) continue;
     if (fx > DOGHOUSE.x - 125 && fx < DOGHOUSE.x + 125 && fy > DOGHOUSE.y - 65 && fy < DOGHOUSE.y + 30) continue;
+    if (fx > DOGHOUSE_MATEO.x - 115 && fx < MATEO_BUSH.x + 48 && fy > DOGHOUSE_MATEO.y - 65 && fy < MATEO_BUSH.y + 36) continue;
     flowers.push({
       x: fx,
       y: fy,
@@ -517,6 +700,16 @@ function buildSanctuaryDecor() {
       scale: 0.48 + (i % 3) * 0.12,
     });
   }
+
+  // Flores celestes suaves guiando hacia el rincon tranquilo de Mateo
+  const celesteTrail = [
+    { x: 465, y: 745 },
+    { x: 420, y: 795 },
+    { x: 385, y: 845 },
+    { x: 448, y: 882 },
+    { x: 358, y: 928 },
+    { x: 432, y: 936 },
+  ];
 
   // Nenufares en el lago (fuera del muelle y fuera de la isla de Cielo)
   const lilies = [
@@ -539,7 +732,7 @@ function buildSanctuaryDecor() {
     scale: 0.45 + (i % 3) * 0.12,
   }));
 
-  return { flowers, lilies, ambientMotes };
+  return { flowers, celesteTrail, lilies, ambientMotes };
 }
 
 function resetToMaze(newSeed = false) {
@@ -612,6 +805,8 @@ function enterSanctuary() {
   luffy.y = luffy.homeY;
   luffy.dir = 'down';
   luffy.moving = false;
+  Object.assign(mateo, createMateoState());
+  setMateoCardVisible(false);
   splashes.length = 0;
 
   cam.x = venus.x - viewW / 2;
@@ -620,8 +815,8 @@ function enterSanctuary() {
   music.setScenePhase('sanctuary');
   showDialogue(
     'Mew ✨',
-    '¡Bienvenida al Santuario Celeste! Ahí está Caramelo, y puedes nadar por el lago para descubrir quién vive en la isla.',
-    6.0
+    '¡Bienvenida al Santuario Celeste! Ahí está Caramelo, puedes nadar al lago o visitar a Mateo en el rincón celeste del sur.',
+    6.2
   );
   updateHud();
 }
@@ -683,6 +878,75 @@ function triggerJump() {
   }
 }
 
+function setMateoCardVisible(visible) {
+  mateoCardOpen = visible;
+  const modal = document.getElementById('mateo-card-modal');
+  if (modal) modal.classList.toggle('hidden', !visible);
+  if (visible) {
+    mateo.cardOpened = true;
+    mateo.cardPending = false;
+    keys.clear();
+    touchVec.x = 0;
+    touchVec.y = 0;
+    moveTarget = null;
+    mateoHold.active = false;
+  }
+}
+
+function handleMateoInteraction(mode = 'tap') {
+  const res = interactMateo(mateo, simTime, mode);
+  venus.resting = false;
+  mateo.facing = venus.x >= mateo.x ? 1 : -1;
+
+  if (res.outcome === 'startled') {
+    music.playRustleSfx();
+    spawnBurst(mateo.x, mateo.y - 16, 10, '#bae6fd', 5, 'dot');
+    showDialogue(
+      'Mateo 🐾',
+      'Shh... Mateo es un poquito tímido. Acércate despacito, espera un segundo entre toques o mantén pulsado suave.',
+      3.8
+    );
+    return;
+  }
+
+  if (res.outcome === 'unlocked') {
+    venus.cheerTimer = 1.2;
+    music.playMateoHappySfx();
+    music.playBarkSfx();
+    spawnBurst(mateo.x, mateo.y - 18, 18, '#7dd3fc', 12, 'star');
+    spawnBurst(mateo.x, mateo.y - 22, 22, '#f472b6', 10, 'heart');
+    showDialogue(
+      'Mateo 💙',
+      '¡Mateo salió por completo moviendo la cola! Se siente muy seguro contigo.',
+      4.8
+    );
+    setMateoCardVisible(true);
+    return;
+  }
+
+  if (res.outcome === 'happy') {
+    venus.cheerTimer = 0.9;
+    music.playMateoHappySfx();
+    spawnBurst(mateo.x, mateo.y - 14, 16, '#f472b6', 9, 'heart');
+    const msg = MATEO_HAPPY_MESSAGES[mateoMsgIdx % MATEO_HAPPY_MESSAGES.length];
+    mateoMsgIdx += 1;
+    showDialogue('Mateo 💙', msg, 4.4);
+    if (res.openCard) setMateoCardVisible(true);
+    return;
+  }
+
+  // Estado calmado (hidden -> curious)
+  const ratio = mateo.trust / MATEO_TRUST.HAPPY_THRESHOLD;
+  music.playTrustChimeSfx(ratio);
+  spawnBurst(mateo.x, mateo.y - 14, 12, '#7dd3fc', 7, 'star');
+  if (mateo.mood === 'curious') {
+    showDialogue('Mateo 🐾', MATEO_CALM_MESSAGES[1 + (mateoMsgIdx % 2)], 3.8);
+    mateoMsgIdx += 1;
+  } else {
+    showDialogue('Mateo 🐾', MATEO_CALM_MESSAGES[0], 3.4);
+  }
+}
+
 function triggerInteract() {
   if (!started) return;
   if (phase === 'maze') {
@@ -694,9 +958,12 @@ function triggerInteract() {
   const dCaramelo = Math.hypot(venus.x - caramelo.x, venus.y - caramelo.y);
   const dCielo = cielo.discovered ? Math.hypot(venus.x - cielo.x, venus.y - cielo.y) : Infinity;
   const dLuffy = Math.hypot(venus.x - luffy.x, venus.y - luffy.y);
+  const dMateo = Math.hypot(venus.x - mateo.x, venus.y - mateo.y);
   const dMew = Math.hypot(venus.x - mew.x, venus.y - mew.y);
 
-  if (dLuffy <= 115 && dLuffy <= dCielo && dLuffy <= dCaramelo && dLuffy <= dMew + 20) {
+  if (dMateo <= 165 && dMateo <= dCaramelo && dMateo <= dCielo && dMateo <= dLuffy && dMateo <= dMew + 30) {
+    handleMateoInteraction('tap');
+  } else if (dLuffy <= 115 && dLuffy <= dCielo && dLuffy <= dCaramelo && dLuffy <= dMew + 20) {
     venus.resting = false;
     venus.cheerTimer = 0.9;
     luffy.discovered = true;
@@ -740,7 +1007,7 @@ function triggerInteract() {
     venus.cheerTimer = 0.7;
     music.playHeartSfx();
     spawnBurst(venus.x, venus.y, 12, '#93c5fd', 7, 'star');
-    showDialogue('Sailor Venus', 'Acércate a Caramelo o a Mew para saludarlos~', 3.0);
+    showDialogue('Sailor Venus', 'Acércate a Caramelo, Mateo o Mew para saludarlos~', 3.0);
   }
 }
 
@@ -868,7 +1135,7 @@ function stepWorld(dt) {
   const mag = Math.hypot(ix, iy);
   if (mag > 0.05) {
     moveTarget = null;
-  } else if (moveTarget && !controlsModalOpen) {
+  } else if (moveTarget && !controlsModalOpen && !mateoCardOpen) {
     const mdx = moveTarget.x - venus.x;
     const mdy = moveTarget.y - venus.y;
     const md = Math.hypot(mdx, mdy);
@@ -896,7 +1163,7 @@ function stepWorld(dt) {
     return;
   }
 
-  if (moveMag > 0.05 && !controlsModalOpen) {
+  if (moveMag > 0.05 && !controlsModalOpen && !mateoCardOpen) {
     venus.resting = false;
     venus.moving = true;
     if (Math.abs(ix) > Math.abs(iy)) venus.dir = ix < 0 ? 'left' : 'right';
@@ -975,6 +1242,21 @@ function stepWorld(dt) {
   }
 
   if (phase === 'sanctuary') {
+    if (mateoHold.active && !controlsModalOpen && !mateoCardOpen) {
+      const dMateo = Math.hypot(venus.x - mateo.x, venus.y - mateo.y);
+      if (dMateo <= 190) {
+        mateoHold.elapsed += dt;
+        if (mateoHold.elapsed >= 0.42) {
+          mateoHold.tickAccum += dt;
+          if (mateoHold.tickAccum >= MATEO_TRUST.HOLD_TICK_INTERVAL_S) {
+            mateoHold.tickAccum = 0;
+            handleMateoInteraction('hold');
+          }
+        }
+      } else {
+        mateoHold.active = false;
+      }
+    }
     stepSanctuaryCompanions(dt);
     stepSanctuaryMotes(dt);
     updateCamera(SANC_W, SANC_H, dt, 6);
@@ -983,20 +1265,7 @@ function stepWorld(dt) {
   stepParticles(dt);
 }
 
-function stepSanctuaryCompanions(dt) {
-  mew.animTime += dt;
-  if (mew.happyTimer > 0) mew.happyTimer = Math.max(0, mew.happyTimer - dt);
-
-  const offsetX = venus.dir === 'right' ? -46 : venus.dir === 'left' ? 46 : -42;
-  const offsetY = venus.dir === 'up' ? 30 : -22;
-  const targetMewX = venus.x + offsetX + Math.sin(simTime * 1.4) * 10;
-  const targetMewY = venus.y + offsetY + Math.cos(simTime * 1.1) * 6;
-  const mdx = targetMewX - mew.x;
-  const mdy = targetMewY - mew.y;
-  mew.x += mdx * Math.min(1, dt * 2.8);
-  mew.y += mdy * Math.min(1, dt * 2.8);
-  mew.dir = Math.abs(mdx) > 3 ? (mdx > 0 ? 'right' : 'left') : 'down';
-
+function stepCarameloCompanion(dt) {
   caramelo.animTime += dt;
   if (caramelo.barkTimer > 0) {
     caramelo.barkTimer -= dt;
@@ -1069,9 +1338,26 @@ function stepSanctuaryCompanions(dt) {
       }
     }
   }
+}
 
+function stepSanctuaryCompanions(dt) {
+  mew.animTime += dt;
+  if (mew.happyTimer > 0) mew.happyTimer = Math.max(0, mew.happyTimer - dt);
+
+  const offsetX = venus.dir === 'right' ? -46 : venus.dir === 'left' ? 46 : -42;
+  const offsetY = venus.dir === 'up' ? 30 : -22;
+  const targetMewX = venus.x + offsetX + Math.sin(simTime * 1.4) * 10;
+  const targetMewY = venus.y + offsetY + Math.cos(simTime * 1.1) * 6;
+  const mdx = targetMewX - mew.x;
+  const mdy = targetMewY - mew.y;
+  mew.x += mdx * Math.min(1, dt * 2.8);
+  mew.y += mdy * Math.min(1, dt * 2.8);
+  mew.dir = Math.abs(mdx) > 3 ? (mdx > 0 ? 'right' : 'left') : 'down';
+
+  stepCarameloCompanion(dt);
   stepCieloCompanion(dt);
   stepLuffyCompanion(dt);
+  stepMateo(mateo, dt, venus);
 }
 
 function stepLuffyCompanion(dt) {
@@ -1438,6 +1724,13 @@ function renderSanctuary() {
     drawSpriteFrame('sakuraPetals', petSpec, f.frame, f.x + sway, f.y, f.scale, false, 'center');
   }
 
+  // Florecitas celestes guiando hacia el rincon de Mateo
+  for (let i = 0; i < worldDecor.celesteTrail.length; i++) {
+    const cf = worldDecor.celesteTrail[i];
+    const sway = Math.sin(simTime * 2.2 + i) * 1.2;
+    drawCelesteFlower(cf.x + sway, cf.y, 0.85, atmo === 'night');
+  }
+
   // Entidades ordenadas por Y (permite pasar detras de la copa de los cerezos y la casita)
   const drawables = [];
 
@@ -1451,6 +1744,23 @@ function renderSanctuary() {
       drawFullSprite('doghouse', DOGHOUSE.x, DOGHOUSE.y, 1);
     },
   });
+
+  drawables.push({
+    sortY: DOGHOUSE_MATEO.y - 6,
+    draw: () => {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+      ctx.beginPath();
+      ctx.ellipse(DOGHOUSE_MATEO.x + 30, DOGHOUSE_MATEO.y - 4, 66, 15, 0, 0, TAU);
+      ctx.fill();
+      drawFullSprite('doghouseMateo', DOGHOUSE_MATEO.x, DOGHOUSE_MATEO.y, 1);
+    },
+  });
+
+  drawables.push({
+    sortY: MATEO_BUSH.y + 4,
+    draw: () => drawMateoBush(atmo),
+  });
+  drawables.push({ sortY: mateo.y, draw: drawMateoEntity });
 
   const treeSpec = SPRITE_DATA.sakuraTree;
   for (const t of TREES) {
@@ -1925,6 +2235,183 @@ function drawLuffyEntity() {
   ctx.textAlign = 'left';
 }
 
+function drawCelesteFlower(x, y, scale = 1, glow = false) {
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  ctx.scale(scale, scale);
+  if (glow) {
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, -3, 12, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(-1, -1, 2, 6);
+  const petals = [
+    [-4, -4],
+    [4, -4],
+    [-4, 1],
+    [4, 1],
+    [0, -6],
+  ];
+  ctx.fillStyle = '#38bdf8';
+  for (const [px, py] of petals) {
+    ctx.beginPath();
+    ctx.arc(px, py, 3.2, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#e0f2fe';
+  ctx.beginPath();
+  ctx.arc(0, -2.5, 2.2, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMateoBush(atmo) {
+  const bx = MATEO_BUSH.x;
+  const by = MATEO_BUSH.y;
+  const rustle = mateo.bushRustle > 0 ? Math.sin(simTime * 36) * 2.5 * mateo.bushRustle : 0;
+  const trustRatio = mateo.trust / 100;
+
+  ctx.save();
+  ctx.translate(Math.round(bx + rustle), Math.round(by));
+
+  // Brillo celeste creciente conforme Mateo confia
+  const auraR = 32 + trustRatio * 20;
+  const aura = ctx.createRadialGradient(0, -14, 4, 0, -14, auraR);
+  aura.addColorStop(0, `rgba(125, 211, 252, ${0.18 + trustRatio * 0.28})`);
+  aura.addColorStop(1, 'rgba(125, 211, 252, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, -14, auraR, 0, TAU);
+  ctx.fill();
+
+  // Sombra
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 1, 28, 9, 0, 0, TAU);
+  ctx.fill();
+
+  // Capas de arbusto frondoso
+  const darkLeaf = atmo === 'night' ? '#14532d' : '#15803d';
+  const midLeaf = atmo === 'night' ? '#166534' : '#22c55e';
+  const hiLeaf = atmo === 'night' ? '#15803d' : '#4ade80';
+
+  ctx.fillStyle = darkLeaf;
+  for (const [cx, cy, r] of [[-16, -12, 13], [16, -12, 13], [0, -18, 16]]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = midLeaf;
+  for (const [cx, cy, r] of [[-12, -16, 11], [12, -16, 11], [0, -21, 13]]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = hiLeaf;
+  for (const [cx, cy, r] of [[-7, -21, 7], [8, -20, 7], [0, -25, 8]]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, TAU);
+    ctx.fill();
+  }
+
+  // Flores celestes sobre el arbusto
+  drawCelesteFlower(-12, -18, 0.9, true);
+  drawCelesteFlower(11, -16, 0.95, true);
+  drawCelesteFlower(0, -26, 1.1, true);
+  ctx.restore();
+}
+
+function drawMateoEntity() {
+  const spec = SPRITE_DATA.mateo;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(mateo.x, mateo.y + 1, 20, 7, 0, 0, TAU);
+  ctx.fill();
+
+  let seq = spec.anims.hidden;
+  let fps = 2.5;
+  let flip = mateo.facing > 0; // las animaciones direccionales del sheet miran hacia la izquierda
+
+  if (mateo.moving) {
+    seq = spec.anims.walk;
+    fps = 8;
+  } else if (mateo.mood === 'startled') {
+    seq = spec.anims.shy;
+    fps = 5;
+    flip = false;
+  } else if (mateo.mood === 'hidden') {
+    if (mateo.trust >= 15) {
+      seq = [spec.anims.peek[0], spec.anims.peek[1]];
+      fps = 2.5;
+    } else {
+      seq = spec.anims.hidden;
+      fps = 2;
+    }
+    flip = false;
+  } else if (mateo.mood === 'curious') {
+    seq = spec.anims.peek;
+    fps = 3.6;
+    flip = false;
+  } else if (mateo.mood === 'happy') {
+    if (mateo.happyBarkTimer > 0) {
+      seq = spec.anims.happy;
+      fps = 7;
+      flip = false;
+    } else if (venus.resting && Math.hypot(venus.x - mateo.x, venus.y - mateo.y) < 210) {
+      seq = spec.anims.happy;
+      fps = 3.5;
+      flip = false;
+    } else {
+      seq = spec.anims.wag;
+      fps = 7.5;
+    }
+  }
+
+  const idx = seq[Math.floor(mateo.animTime * fps) % seq.length];
+  drawSpriteFrame('mateo', spec, idx, mateo.x, mateo.y, 1.15, flip, 'bottom');
+
+  const distVenus = Math.hypot(venus.x - mateo.x, venus.y - mateo.y);
+  if (distVenus < 240 || mateo.trust > 0) {
+    const moodLabel =
+      mateo.mood === 'startled'
+        ? 'Mateo · ¡Shh!'
+        : mateo.mood === 'happy'
+          ? 'Mateo · ¡Feliz!'
+          : mateo.mood === 'curious'
+            ? 'Mateo · Curioso'
+            : 'Mateo · Tímido';
+    const barW = 64;
+    const bx = Math.round(mateo.x - barW / 2);
+    const by = Math.round(mateo.y - 54);
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.beginPath();
+    ctx.roundRect(bx - 12, by - 16, barW + 24, 24, 10);
+    ctx.fill();
+
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = 'bold 10px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(moodLabel, mateo.x, by - 4);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fillRect(bx, by, barW, 4);
+    ctx.fillStyle = mateo.mood === 'happy' ? '#f472b6' : '#38bdf8';
+    ctx.fillRect(bx, by, Math.round((barW * mateo.trust) / 100), 4);
+    ctx.textAlign = 'left';
+  }
+
+  if (mateo.reactionTimer > 0 && mateo.reactionBubble) {
+    ctx.fillStyle = mateo.mood === 'startled' ? '#bae6fd' : mateo.mood === 'happy' ? '#f9a8d4' : '#fef08a';
+    ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(mateo.reactionBubble, mateo.x + 18, mateo.y - 68);
+    ctx.textAlign = 'left';
+  }
+}
+
 function drawParticles() {
   for (const p of particles) {
     const alpha = Math.max(0, Math.min(1, p.life));
@@ -1994,23 +2481,58 @@ function syncAudioUi(s) {
 }
 
 function bindEvents() {
+  mount();
+}
+
+export function mount() {
+  if (mounted) return;
   canvas = document.getElementById('sanctuary-canvas');
-  if (!canvas || canvas.dataset.bound) return;
-  canvas.dataset.bound = '1';
+  if (!canvas) return;
+  mounted = true;
   ctx = canvas.getContext('2d');
+  loadSprites();
+
+  if (lifecycleAbort) lifecycleAbort.abort();
+  lifecycleAbort = new AbortController();
+  const { signal } = lifecycleAbort;
 
   if (typeof ResizeObserver !== 'undefined' && canvas.parentElement) {
     resizeObserver = new ResizeObserver(() => syncCanvasSize());
     resizeObserver.observe(canvas.parentElement);
   }
-  window.addEventListener('resize', syncCanvasSize);
+  window.addEventListener('resize', syncCanvasSize, { signal });
+
+  const stopHold = () => {
+    mateoHold.active = false;
+    mateoHold.pointerId = null;
+    mateoHold.elapsed = 0;
+    mateoHold.tickAccum = 0;
+  };
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (!active || !started) return;
+    if (!active || !started || controlsModalOpen || mateoCardOpen) return;
     const rect = canvas.getBoundingClientRect();
     const wx = ((e.clientX - rect.left) / rect.width) * viewW + cam.x;
     const wy = ((e.clientY - rect.top) / rect.height) * viewH + cam.y;
     if (phase === 'sanctuary') {
+      const clickedMateo =
+        Math.hypot(wx - mateo.x, wy - (mateo.y - 18)) < 58 ||
+        Math.hypot(wx - MATEO_BUSH.x, wy - (MATEO_BUSH.y - 12)) < 48;
+      if (clickedMateo) {
+        if (Math.hypot(venus.x - mateo.x, venus.y - mateo.y) <= 175) {
+          handleMateoInteraction('tap');
+          mateoHold.active = true;
+          mateoHold.pointerId = e.pointerId;
+          mateoHold.elapsed = 0;
+          mateoHold.tickAccum = 0;
+        } else {
+          moveTarget = { x: MATEO_BUSH.x + 58, y: MATEO_BUSH.y + 22 };
+          spawnBurst(wx, wy, 8, '#7dd3fc', 6, 'star');
+          showDialogue('Sailor Venus', 'Voy acercándome despacito al rincón de Mateo...', 2.6);
+        }
+        return;
+      }
+
       if (Math.hypot(wx - caramelo.x, wy - (caramelo.y - 20)) < 48 ||
           Math.hypot(wx - luffy.x, wy - (luffy.y - 20)) < 48 ||
           (cielo.discovered && Math.hypot(wx - cielo.x, wy - (cielo.y - 18)) < 48) ||
@@ -2021,16 +2543,40 @@ function bindEvents() {
     }
     moveTarget = { x: wx, y: wy };
     spawnBurst(wx, wy, 4, '#bae6fd', 4, 'dot');
-  });
+  }, { signal });
+
+  window.addEventListener('pointerup', stopHold, { signal });
+  window.addEventListener('pointercancel', stopHold, { signal });
+  window.addEventListener('blur', () => {
+    stopHold();
+    keys.clear();
+    touchVec.x = 0;
+    touchVec.y = 0;
+  }, { signal });
+
+  const mateoModal = document.getElementById('mateo-card-modal');
+  if (mateoModal) {
+    mateoModal.addEventListener('click', (e) => {
+      if (e.target === mateoModal) closeMateoCard();
+    }, { signal });
+  }
 
   window.addEventListener('keydown', (e) => {
     if (!active) return;
     if (e.target.closest('input,select,textarea')) return;
 
+    if (e.code === 'Escape' && handleEscape()) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
       e.preventDefault();
       if (e.target.closest('button')) e.target.blur();
     }
+
+    if (mateoCardOpen) return;
 
     if (!started) {
       if (e.code === 'Enter' || e.code === 'Space') startGame();
@@ -2040,28 +2586,47 @@ function bindEvents() {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) {
       keys.add(e.code);
     }
-    if (e.code === 'Space' || e.code === 'KeyZ') triggerJump();
-    if (e.code === 'KeyE') triggerInteract();
-    if (e.code === 'KeyC') toggleRest();
-    if (e.code === 'KeyH') showHint();
-    if (e.code === 'KeyT' && phase === 'sanctuary') cycleAtmosphere();
-    if (e.code === 'KeyP') music.toggle();
-    if (e.code === 'KeyG' && phase === 'sanctuary') {
+    if ((e.code === 'Space' || e.code === 'KeyZ') && !e.repeat) triggerJump();
+    if (e.code === 'KeyE' && !e.repeat) triggerInteract();
+    if (e.code === 'KeyC' && !e.repeat) toggleRest();
+    if (e.code === 'KeyH' && !e.repeat) showHint();
+    if (e.code === 'KeyT' && phase === 'sanctuary' && !e.repeat) cycleAtmosphere();
+    if (e.code === 'KeyP' && !e.repeat) music.toggle();
+    if (e.code === 'KeyG' && phase === 'sanctuary' && !e.repeat) {
       debugCollision = !debugCollision;
     }
-  });
+  }, { signal });
 
   window.addEventListener('keyup', (e) => {
     if (active && e.code === 'Space' && !e.target.closest('input,select,textarea')) {
       e.preventDefault();
     }
     keys.delete(e.code);
-  });
+  }, { signal });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!active) return;
+    if (document.hidden) {
+      stopHold();
+      keys.clear();
+      touchVec.x = 0;
+      touchVec.y = 0;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      music.pause();
+    } else {
+      lastNow = performance.now();
+      if (!rafId) rafId = requestAnimationFrame(loop);
+      if (started) music.start();
+    }
+  }, { signal });
 
   document.querySelectorAll('[data-dpad]').forEach((btn) => {
     const dir = btn.dataset.dpad;
     const setVec = (on) => {
-      if (!started) return;
+      if (!started || mateoCardOpen) return;
       if (!on) {
         touchVec.x = 0;
         touchVec.y = 0;
@@ -2070,22 +2635,51 @@ function bindEvents() {
       touchVec.x = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
       touchVec.y = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
     };
-    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); setVec(true); });
-    btn.addEventListener('pointerup', () => setVec(false));
-    btn.addEventListener('pointerleave', () => setVec(false));
-    btn.addEventListener('pointercancel', () => setVec(false));
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); setVec(true); }, { signal });
+    btn.addEventListener('pointerup', () => setVec(false), { signal });
+    btn.addEventListener('pointerleave', () => setVec(false), { signal });
+    btn.addEventListener('pointercancel', () => setVec(false), { signal });
   });
 
-  music.onStateChange(syncAudioUi);
+  unsubscribeAudioUi = music.onStateChange(syncAudioUi);
 }
 
 // ================= EXPORTS PUBLICOS =================
 
+export { mount as init, stepWorld as update };
+
+export function dispose() {
+  active = false;
+  mounted = false;
+  keys.clear();
+  touchVec.x = 0;
+  touchVec.y = 0;
+  moveTarget = null;
+  mateoHold.active = false;
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+  if (resizeObserver) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
+  if (lifecycleAbort) {
+    lifecycleAbort.abort();
+    lifecycleAbort = null;
+  }
+  if (unsubscribeAudioUi) {
+    unsubscribeAudioUi();
+    unsubscribeAudioUi = null;
+  }
+  setMateoCardVisible(false);
+  music.pause();
+}
+
 export function show(visible) {
   active = visible;
   if (visible) {
-    loadSprites();
-    bindEvents();
+    mount();
     syncCanvasSize();
     if (!mazeGrid) resetToMaze(false);
     setStartOverlayVisible(!started);
@@ -2096,12 +2690,42 @@ export function show(visible) {
     keys.clear();
     touchVec.x = 0;
     touchVec.y = 0;
+    moveTarget = null;
+    mateoHold.active = false;
+    setMateoCardVisible(false);
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = 0;
     }
     music.pause();
   }
+}
+
+export function handleEscape() {
+  if (mateoCardOpen) {
+    closeMateoCard();
+    return true;
+  }
+  if (started && controlsModalOpen) {
+    setStartOverlayVisible(false);
+    return true;
+  }
+  return false;
+}
+
+export function openMateoCard() {
+  setMateoCardVisible(true);
+}
+
+export function closeMateoCard() {
+  setMateoCardVisible(false);
+}
+
+export function petMateoFromCard() {
+  interactMateo(mateo, simTime, 'pet');
+  music.playMateoHappySfx();
+  spawnBurst(mateo.x, mateo.y - 16, 18, '#f472b6', 12, 'heart');
+  showDialogue('Mateo 💙', '¡Guau~! Mateo da un saltito feliz por tu caricia.', 4.0);
 }
 
 export function startGame() {

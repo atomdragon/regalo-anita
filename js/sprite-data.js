@@ -216,6 +216,68 @@ export const SPRITE_DATA = {
       ]
     }
   },
+  "mateo": {
+    "src": "images/sprites/mateo_australian_shepherd.png",
+    "portrait": "images/sprites/mateo_portrait.png",
+    "cellW": 64,
+    "cellH": 64,
+    "frames": 37,
+    "anims": {
+      "hidden": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "shy": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "peek": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "walk": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "walk_down": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "wag": [
+        24,
+        25,
+        26,
+        27,
+        28
+      ],
+      "happy": [
+        29,
+        30,
+        31,
+        32,
+        33
+      ],
+      "jump": [
+        34,
+        35,
+        36
+      ]
+    }
+  },
   "luffy": {
     "src": "images/sprites/luffy_atlas.png",
     "cellW": 56,
@@ -295,6 +357,11 @@ export const SPRITE_DATA = {
   },
   "doghouseCielo": {
     "src": "images/sprites/doghouse_cielo.png",
+    "width": 188,
+    "height": 105
+  },
+  "doghouseMateo": {
+    "src": "images/sprites/doghouse_mateo.png",
     "width": 188,
     "height": 105
   },

@@ -38,6 +38,7 @@ let moodSetting = 'auto'; // 'auto' | 'maze' | 'sanctuary'
 let scenePhase = 'maze';
 let stepCount = 0;
 let listeners = [];
+const sfxCooldowns = new Map();
 
 function notify() {
   const s = getState();
@@ -125,6 +126,7 @@ function playTone(freq, {
   sendEcho = true,
   detune = 0,
   when = 0,
+  isSfx = false,
 } = {}) {
   if (!ctx || !musicBus) return;
   const t = when || ctx.currentTime;
@@ -139,7 +141,7 @@ function playTone(freq, {
   g.gain.exponentialRampToValueAtTime(0.0001, t + duration);
 
   osc.connect(g);
-  g.connect(musicBus);
+  g.connect(isSfx ? masterGain : musicBus);
   if (sendEcho && echoSend) g.connect(echoSend);
 
   osc.start(t);
@@ -223,6 +225,10 @@ export function start() {
   if (ctx.state === 'suspended') {
     ctx.resume().catch(() => {});
   }
+  if (musicBus) {
+    musicBus.gain.cancelScheduledValues(ctx.currentTime);
+    musicBus.gain.setTargetAtTime(0.58, ctx.currentTime, 0.08);
+  }
   if (!playing) {
     playing = true;
     startScheduler();
@@ -231,16 +237,33 @@ export function start() {
   return true;
 }
 
-export function pause() {
+export function pause(fadeMs = 240) {
   playing = false;
   if (timerId) {
     clearInterval(timerId);
     timerId = null;
   }
-  if (breezeGain && ctx) {
-    breezeGain.gain.setTargetAtTime(0, ctx.currentTime, 0.25);
+  if (ctx) {
+    const tc = Math.max(0.03, fadeMs / 3000);
+    if (musicBus) {
+      musicBus.gain.cancelScheduledValues(ctx.currentTime);
+      musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, tc);
+    }
+    if (breezeGain) {
+      breezeGain.gain.cancelScheduledValues(ctx.currentTime);
+      breezeGain.gain.setTargetAtTime(0, ctx.currentTime, tc);
+    }
   }
   notify();
+}
+
+export function dispose() {
+  pause(120);
+  listeners = [];
+  sfxCooldowns.clear();
+  if (ctx && ctx.state === 'running') {
+    ctx.suspend().catch(() => {});
+  }
 }
 
 export function toggle() {
@@ -286,15 +309,19 @@ export function toggleSfx() {
   return sfxEnabled;
 }
 
-function canPlaySfx() {
+function canPlaySfx(tag = 'default', cooldownMs = 140) {
   if (!sfxEnabled || muted) return false;
+  const nowMs = performance.now();
+  const prev = sfxCooldowns.get(tag) || 0;
+  if (nowMs - prev < cooldownMs) return false;
+  sfxCooldowns.set(tag, nowMs);
   if (!ensureContext()) return false;
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return true;
 }
 
 export function playJumpSfx() {
-  if (!canPlaySfx()) return;
+  if (!canPlaySfx('jump', 180)) return;
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
@@ -311,7 +338,7 @@ export function playJumpSfx() {
 }
 
 export function playMeetMewSfx() {
-  if (!canPlaySfx()) return;
+  if (!canPlaySfx('mew', 600)) return;
   const notes = [523.25, 659.25, 783.99, 1046.5];
   notes.forEach((hz, i) => {
     playTone(hz, {
@@ -320,13 +347,14 @@ export function playMeetMewSfx() {
       gain: 0.08,
       attack: 0.02,
       sendEcho: true,
+      isSfx: true,
       when: ctx.currentTime + i * 0.09,
     });
   });
 }
 
 export function playBarkSfx() {
-  if (!canPlaySfx()) return;
+  if (!canPlaySfx('bark', 380)) return;
   [0, 0.14].forEach((offset, idx) => {
     const t = ctx.currentTime + offset;
     const osc = ctx.createOscillator();
@@ -346,7 +374,7 @@ export function playBarkSfx() {
 }
 
 export function playHeartSfx() {
-  if (!canPlaySfx()) return;
+  if (!canPlaySfx('heart', 240)) return;
   [659.25, 880].forEach((hz, i) => {
     playTone(hz, {
       type: 'sine',
@@ -354,13 +382,14 @@ export function playHeartSfx() {
       gain: 0.065,
       attack: 0.015,
       sendEcho: true,
+      isSfx: true,
       when: ctx.currentTime + i * 0.08,
     });
   });
 }
 
 export function playSplashSfx() {
-  if (!canPlaySfx()) return;
+  if (!canPlaySfx('splash', 260)) return;
   const now = ctx.currentTime;
   const len = Math.floor(ctx.sampleRate * 0.28);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -388,11 +417,11 @@ export function playSplashSfx() {
   src.start(now);
 
   // Gotita suave
-  playTone(540, { type: 'sine', duration: 0.14, gain: 0.045, attack: 0.01, sendEcho: true, when: now + 0.04 });
+  playTone(540, { type: 'sine', duration: 0.14, gain: 0.045, attack: 0.01, sendEcho: true, isSfx: true, when: now + 0.04 });
 }
 
 export function playDiscoverSfx() {
-  if (!canPlaySfx()) return;
+  if (!canPlaySfx('discover', 700)) return;
   const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
   notes.forEach((hz, i) => {
     playTone(hz, {
@@ -401,8 +430,90 @@ export function playDiscoverSfx() {
       gain: 0.085,
       attack: 0.02,
       sendEcho: true,
+      isSfx: true,
       when: ctx.currentTime + i * 0.085,
     });
+  });
+}
+
+export function playRustleSfx() {
+  if (!canPlaySfx('rustle', 420)) return;
+  const now = ctx.currentTime;
+  const len = Math.floor(ctx.sampleRate * 0.16);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(750, now);
+  filter.Q.value = 1.8;
+
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.055, now + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(masterGain);
+  src.start(now);
+
+  // Nota suave descendente sin aspereza
+  const osc = ctx.createOscillator();
+  const og = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(340, now + 0.02);
+  osc.frequency.exponentialRampToValueAtTime(270, now + 0.14);
+  og.gain.setValueAtTime(0.001, now + 0.02);
+  og.gain.linearRampToValueAtTime(0.035, now + 0.04);
+  og.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+  osc.connect(og);
+  og.connect(masterGain);
+  osc.start(now + 0.02);
+  osc.stop(now + 0.17);
+}
+
+export function playTrustChimeSfx(trustRatio = 0.5) {
+  if (!canPlaySfx('trustChime', 340)) return;
+  const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+  const idx = Math.max(0, Math.min(scale.length - 1, Math.floor(trustRatio * (scale.length - 1))));
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  const now = ctx.currentTime;
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(scale[idx], now);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.055, now + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.45);
+  osc.connect(g);
+  g.connect(masterGain);
+  if (echoSend) g.connect(echoSend);
+  osc.start(now);
+  osc.stop(now + 0.48);
+}
+
+export function playMateoHappySfx() {
+  if (!canPlaySfx('mateoHappy', 750)) return;
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((hz, i) => {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    const t = ctx.currentTime + i * 0.08;
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(hz, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.06, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+    osc.connect(g);
+    g.connect(masterGain);
+    if (echoSend) g.connect(echoSend);
+    osc.start(t);
+    osc.stop(t + 0.7);
   });
 }
 
@@ -419,4 +530,7 @@ export function getState() {
 export function onStateChange(fn) {
   listeners.push(fn);
   fn(getState());
+  return () => {
+    listeners = listeners.filter((item) => item !== fn);
+  };
 }
