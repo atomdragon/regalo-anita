@@ -34,7 +34,15 @@ function getLoadedScene(name) {
   return loadedModules.get(name) || null;
 }
 
+function stopStrayAudioElements() {
+  for (const sel of ['#tree-music-audio', '#hachiware-audio', '#lakeside-audio', '#bridge-audio']) {
+    const el = document.querySelector(sel);
+    if (el && !el.paused) el.pause();
+  }
+}
+
 function deactivateView(name) {
+  stopStrayAudioElements();
   const mod = getLoadedScene(name);
   if (!mod) return;
   if (name === 'tree') {
@@ -58,6 +66,9 @@ function activateView(name, mod) {
     treeMusicMod?.showTreeMusic(true);
   } else if (name === 'sanctuary') {
     mod.mount?.(document.querySelector('#view-sanctuary'), shared);
+    mod.show?.(true);
+  } else if (name === 'bridge') {
+    mod.mount?.(document.querySelector('#view-bridge'), shared);
     mod.show?.(true);
   } else {
     mod.show?.(true);
@@ -127,6 +138,18 @@ Object.assign(window, {
   sanctuaryJump: () => callScene('sanctuary', 'jump'),
   startSanctuaryGame: () => callScene('sanctuary', 'startGame'),
   enterSanctuaryDirect: () => callScene('sanctuary', 'enterSanctuaryDirect'),
+  enterCaveDirect: () => callScene('sanctuary', 'enterCaveDirect'),
+  enterZenDirect: () => callScene('sanctuary', 'enterZenDirect'),
+  returnToSanctuary: () => callScene('sanctuary', 'returnToSanctuary'),
+  caveInspect: () => callScene('sanctuary', 'caveInspect'),
+  caveToggleLighting: () => callScene('sanctuary', 'caveToggleLighting'),
+  zenSelectTool: (t) => callScene('sanctuary', 'zenSelectTool', t),
+  zenSelectTheme: (t) => callScene('sanctuary', 'zenSelectTheme', t),
+  zenClearSand: () => callScene('sanctuary', 'zenClearSand'),
+  zenToggleAudio: () => callScene('sanctuary', 'zenToggleAudio'),
+  zenNextQueenTrack: () => callScene('sanctuary', 'zenNextQueenTrack'),
+  zenOpenDedication: () => callScene('sanctuary', 'zenOpenDedication'),
+  zenCloseDedication: () => callScene('sanctuary', 'zenCloseDedication'),
   toggleSanctuaryControlsOverlay: () => callScene('sanctuary', 'toggleControlsOverlay'),
   sanctuaryInteract: () => callScene('sanctuary', 'interact'),
   sanctuaryRest: () => callScene('sanctuary', 'rest'),

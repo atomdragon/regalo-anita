@@ -41,6 +41,36 @@ export function smoothstep(t) {
   return x * x * (3 - 2 * x);
 }
 
+/**
+ * Normaliza entrada de joystick tactil aplicando zona muerta y curva suave.
+ */
+export function applyStickCurve(x, y, deadzone = 0.14) {
+  const rawMag = Math.hypot(x || 0, y || 0);
+  if (rawMag <= deadzone || rawMag < 1e-6) {
+    return { x: 0, y: 0 };
+  }
+  const clampedMag = Math.min(1, rawMag);
+  const norm = (clampedMag - deadzone) / (1 - deadzone);
+  const eased = Math.pow(clamp(norm, 0, 1), 1.35);
+  return {
+    x: ((x || 0) / rawMag) * eased,
+    y: ((y || 0) / rawMag) * eased,
+  };
+}
+
+/**
+ * Convierte desplazamiento tactil en rotacion de camara amortiguando vibracion vertical.
+ */
+export function computeTouchLookDelta(dx, dy, sensitivity = 0.0048) {
+  const adx = Math.abs(dx || 0);
+  const ady = Math.abs(dy || 0);
+  const dampedDy = adx > ady * 2.4 && ady < 6 ? 0 : (dy || 0) * 0.78;
+  return {
+    yawDelta: dx ? -dx * sensitivity : 0,
+    pitchDelta: dampedDy ? -dampedDy * sensitivity : 0,
+  };
+}
+
 export function createRng(seed = 2026) {
   let s = seed >>> 0;
   return () => {

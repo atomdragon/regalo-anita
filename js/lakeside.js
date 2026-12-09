@@ -18,4 +18,5 @@ const player = createAsciiPlayer({
   downloadName: 'spread-your-wings-ascii.png',
 });
 
-export const { show, play, restart, seek, mute, capture } = player;
+export const { show, play, restart, seek, mute, capture, dispose } = player;
+export function mount() { return show(true); }

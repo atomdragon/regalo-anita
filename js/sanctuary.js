@@ -7,8 +7,10 @@ import { createMaze3DController } from './maze3d.js?v=20261207-1';
 import {
   MAZE_PHASE_STATES,
   getSharedState,
+  markMazeCompleted,
   resetMazeProgress,
   setMazeProgress,
+  setSubScene,
 } from './shared-state.js?v=20261207-1';
 
 const TAU = Math.PI * 2;
@@ -40,6 +42,8 @@ const DOGHOUSE = { x: 380, y: 505 }; // ancla inferior centrada de doghouse_cara
 const DOGHOUSE_CIELO = { x: 1235, y: 770 }; // nueva casita celeste de Cielo en la isla del lago
 export const DOGHOUSE_MATEO = { x: 310, y: 905 }; // refugio tranquilo de Mateo en el rincon suroeste
 export const MATEO_BUSH = { x: 404, y: 912 }; // arbusto con flor celeste junto a la casita de Mateo
+export const CAVE_PORTAL = { x: 735, y: 215 }; // arco hacia el Invernadero / Cueva de Zafiros
+export const ZEN_PORTAL = { x: 645, y: 905 }; // arco torii hacia el Jardin Zen
 
 export const MATEO_TRUST = {
   CURIOUS_THRESHOLD: 35,
@@ -428,6 +432,12 @@ export function buildSanctuaryCollisionGrid() {
   markWorldRect(DOGHOUSE_MATEO.x - 20, DOGHOUSE_MATEO.y - 42, DOGHOUSE_MATEO.x + 96, DOGHOUSE_MATEO.y - 2, CELL_SOLID);
   markWorldRect(MATEO_BUSH.x - 16, MATEO_BUSH.y - 22, MATEO_BUSH.x + 18, MATEO_BUSH.y + 2, CELL_SOLID);
 
+  // Pilares laterales de la entrada a la Cueva de Zafiros y del Jardin Zen (centro libre)
+  markWorldRect(CAVE_PORTAL.x - 48, CAVE_PORTAL.y - 24, CAVE_PORTAL.x - 24, CAVE_PORTAL.y + 4, CELL_SOLID);
+  markWorldRect(CAVE_PORTAL.x + 24, CAVE_PORTAL.y - 24, CAVE_PORTAL.x + 48, CAVE_PORTAL.y + 4, CELL_SOLID);
+  markWorldRect(ZEN_PORTAL.x - 48, ZEN_PORTAL.y - 20, ZEN_PORTAL.x - 24, ZEN_PORTAL.y + 4, CELL_SOLID);
+  markWorldRect(ZEN_PORTAL.x + 24, ZEN_PORTAL.y - 20, ZEN_PORTAL.x + 48, ZEN_PORTAL.y + 4, CELL_SOLID);
+
   // Base de cada tronco de cerezo (deja libre la copa superior para efecto 2.5D)
   for (const t of TREES) {
     markWorldRect(t.x - 22, t.y - 24, t.x + 22, t.y + 4, CELL_SOLID);
@@ -483,8 +493,13 @@ let hintPath = [];
 
 const sanctuaryGrid = buildSanctuaryCollisionGrid();
 
-let phase = 'maze'; // 'maze' | 'transition' | 'sanctuary'
+let phase = 'maze'; // 'maze' | 'transition' | 'sanctuary' | 'cave' | 'zen'
 let maze3d = null;
+let cave3d = null;
+let zenGarden = null;
+let subSceneSeq = 0;
+let portalEntryCooldown = 0;
+let lastVisitedPortal = 'cave';
 let transitionTimer = 0;
 let transitionBlend = 0;
 let atmosphereIdx = 0;
@@ -749,6 +764,7 @@ function ensureMaze3D() {
   maze3d = createMaze3DController({
     onDialogue: (speaker, text, dur) => showDialogue(speaker, text, dur),
     onMewFound: () => {
+      markMazeCompleted();
       setMazeProgress({ state: MAZE_PHASE_STATES.MEW_FOUND, completed: true });
       showDialogue(
         'Mew ✨',
@@ -787,6 +803,7 @@ function ensureMaze3D() {
 function resetToMaze(newSeed = false) {
   if (newSeed) mazeSeed += 17;
   phase = 'maze';
+  setSubScene('maze');
   transitionTimer = 0;
   transitionBlend = 0;
   hintTimer = 0;
@@ -861,6 +878,7 @@ function prepareSanctuaryArrivalState() {
 
 function enterSanctuary({ silentWelcome = false } = {}) {
   phase = 'sanctuary';
+  setSubScene('sanctuary');
   transitionTimer = 0;
   transitionBlend = 1;
   if (canvas) canvas.style.opacity = '1';
@@ -868,7 +886,6 @@ function enterSanctuary({ silentWelcome = false } = {}) {
 
   setMazeProgress({
     state: MAZE_PHASE_STATES.SANCTUARY_ACTIVE,
-    completed: true,
     transitionProgress: 1,
     threatProximity: 0,
     alertActive: false,
@@ -1022,8 +1039,14 @@ function triggerInteract() {
   const dLuffy = Math.hypot(venus.x - luffy.x, venus.y - luffy.y);
   const dMateo = Math.hypot(venus.x - mateo.x, venus.y - mateo.y);
   const dMew = Math.hypot(venus.x - mew.x, venus.y - mew.y);
+  const dCavePortal = Math.hypot(venus.x - CAVE_PORTAL.x, venus.y - CAVE_PORTAL.y);
+  const dZenPortal = Math.hypot(venus.x - ZEN_PORTAL.x, venus.y - ZEN_PORTAL.y);
 
-  if (dMateo <= 165 && dMateo <= dCaramelo && dMateo <= dCielo && dMateo <= dLuffy && dMateo <= dMew + 30) {
+  if (dCavePortal <= 78) {
+    enterCaveDirect();
+  } else if (dZenPortal <= 78) {
+    enterZenDirect();
+  } else if (dMateo <= 165 && dMateo <= dCaramelo && dMateo <= dCielo && dMateo <= dLuffy && dMateo <= dMew + 30) {
     handleMateoInteraction('tap');
   } else if (dLuffy <= 115 && dLuffy <= dCielo && dLuffy <= dCaramelo && dLuffy <= dMew + 20) {
     venus.resting = false;
@@ -1304,6 +1327,17 @@ function stepWorld(dt) {
   }
 
   if (phase === 'sanctuary') {
+    if (portalEntryCooldown > 0) portalEntryCooldown = Math.max(0, portalEntryCooldown - dt);
+    if (portalEntryCooldown <= 0 && !controlsModalOpen && !mateoCardOpen) {
+      if (Math.hypot(venus.x - CAVE_PORTAL.x, venus.y - CAVE_PORTAL.y) < 34) {
+        enterCaveDirect();
+        return;
+      }
+      if (Math.hypot(venus.x - ZEN_PORTAL.x, venus.y - ZEN_PORTAL.y) < 34) {
+        enterZenDirect();
+        return;
+      }
+    }
     if (mateoHold.active && !controlsModalOpen && !mateoCardOpen) {
       const dMateo = Math.hypot(venus.x - mateo.x, venus.y - mateo.y);
       if (dMateo <= 190) {
@@ -1831,6 +1865,9 @@ function renderSanctuary() {
     drawables.push({ sortY: l.y + 4, draw: () => drawLantern(l.x, l.y, atmo !== 'day') });
   }
 
+  drawables.push({ sortY: CAVE_PORTAL.y + 4, draw: () => drawCavePortal(atmo) });
+  drawables.push({ sortY: ZEN_PORTAL.y + 4, draw: () => drawZenPortal(atmo) });
+
   // Barco de los Mugiwara animado en el lago (sortY bajo para que Venus y Luffy caminen encima de su cubierta)
   const shipSpec = SPRITE_DATA.mugiwaraShip;
   drawables.push({
@@ -2317,6 +2354,91 @@ function drawCelesteFlower(x, y, scale = 1, glow = false) {
   ctx.restore();
 }
 
+function drawCavePortal(atmo) {
+  const { x, y } = CAVE_PORTAL;
+  const pulse = 0.65 + 0.35 * Math.sin(simTime * 2.6);
+  ctx.save();
+  ctx.translate(x, y);
+
+  const glow = ctx.createRadialGradient(0, -24, 6, 0, -24, 64);
+  glow.addColorStop(0, `rgba(56, 189, 248, ${0.42 * pulse})`);
+  glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, -24, 64, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = atmo === 'night' ? '#1e293b' : '#334155';
+  ctx.fillRect(-44, -52, 20, 52);
+  ctx.fillRect(24, -52, 20, 52);
+  ctx.beginPath();
+  ctx.arc(0, -50, 44, Math.PI, 0);
+  ctx.lineWidth = 18;
+  ctx.strokeStyle = atmo === 'night' ? '#1e3a5f' : '#475569';
+  ctx.stroke();
+
+  ctx.fillStyle = '#071529';
+  ctx.beginPath();
+  ctx.arc(0, -48, 26, Math.PI, 0);
+  ctx.lineTo(26, 0);
+  ctx.lineTo(-26, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = `rgba(125, 211, 252, ${0.45 * pulse})`;
+  ctx.beginPath();
+  ctx.arc(0, -34, 18, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(-36, -12); ctx.lineTo(-42, -28); ctx.lineTo(-28, -22); ctx.closePath();
+  ctx.moveTo(36, -12); ctx.lineTo(42, -28); ctx.lineTo(28, -22); ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(224, 242, 254, 0.96)';
+  ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('💎 Cueva de Zafiros', 0, -78);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
+function drawZenPortal(atmo) {
+  const { x, y } = ZEN_PORTAL;
+  const glow = 0.65 + 0.35 * Math.sin(simTime * 2.1 + 1.2);
+  ctx.save();
+  ctx.translate(x, y);
+
+  const aura = ctx.createRadialGradient(0, -24, 4, 0, -24, 56);
+  aura.addColorStop(0, `rgba(186, 230, 253, ${0.38 * glow})`);
+  aura.addColorStop(1, 'rgba(186, 230, 253, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(0, -24, 56, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = atmo === 'night' ? '#0284c7' : '#38bdf8';
+  ctx.fillRect(-38, -56, 10, 56);
+  ctx.fillRect(28, -56, 10, 56);
+  ctx.fillRect(-48, -62, 96, 9);
+  ctx.fillStyle = '#bae6fd';
+  ctx.fillRect(-42, -48, 84, 6);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.ellipse(-10, -2, 12, 5, 0, 0, TAU);
+  ctx.ellipse(12, -3, 10, 4, 0, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🎋 Jardín Zen', 0, -72);
+  ctx.textAlign = 'left';
+  ctx.restore();
+}
+
 function drawMateoBush(atmo) {
   const bx = MATEO_BUSH.x;
   const by = MATEO_BUSH.y;
@@ -2489,7 +2611,15 @@ function loop(now) {
   if (!active) return;
   const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
   lastNow = now;
-  if (phase === 'maze' || phase === 'transition') {
+  if (phase === 'cave') {
+    simTime += dt;
+    updateDialogue(dt);
+    cave3d?.update(dt);
+  } else if (phase === 'zen') {
+    simTime += dt;
+    updateDialogue(dt);
+    zenGarden?.update(dt);
+  } else if (phase === 'maze' || phase === 'transition') {
     simTime += dt;
     updateDialogue(dt);
     if (maze3d) {
@@ -2522,21 +2652,45 @@ function updateHud() {
   const sanctuaryTouchEl = document.getElementById('sanctuary-touch-controls');
   const mazeTouchEl = document.getElementById('maze-touch-controls');
   const directBtn = document.getElementById('sanctuary-direct-btn');
+  const skipHudBtn = document.getElementById('maze-skip-btn');
+  const caveBtn = document.getElementById('sanctuary-cave-btn');
+  const zenBtn = document.getElementById('sanctuary-zen-btn');
+  const caveLightingBtn = document.getElementById('cave-lighting-btn');
+  const caveProgressPill = document.getElementById('cave-progress-pill');
+  const caveReticle = document.getElementById('cave-reticle');
+  const caveTouchEl = document.getElementById('cave-touch-controls');
+  const backBtn = document.getElementById('subscene-back-btn');
+  const subjumps = document.getElementById('sanctuary-start-subjumps');
+  const unlockedBanner = document.getElementById('sanctuary-unlocked-banner');
+  const unlockedDate = document.getElementById('sanctuary-unlocked-date');
+  const startMazeBtn = document.getElementById('sanctuary-start-maze-btn');
+  const shared = getSharedState();
 
   if (phaseEl) {
     phaseEl.textContent =
-      phase === 'sanctuary'
-        ? '🌸 Santuario Celeste · Mew & Caramelo'
-        : phase === 'transition'
-          ? '✨ Entrando al Santuario Celeste...'
-          : '🌑 Laberinto 3D · Encuentra a Mew';
+      phase === 'cave'
+        ? '💎 Invernadero · Cueva de Zafiros'
+        : phase === 'zen'
+          ? '🎋 Jardín Zen Celeste'
+          : phase === 'sanctuary'
+            ? '🌸 Santuario Celeste · Mew & Caramelo'
+            : phase === 'transition'
+              ? '✨ Entrando al Santuario Celeste...'
+              : '🌑 Laberinto 3D · Encuentra a Mew';
   }
   if (atmoBtn) {
     atmoBtn.textContent = ATMO_LABELS[ATMOSPHERES[atmosphereIdx]];
     atmoBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
   }
   if (hintBtn) hintBtn.style.display = phase === 'maze' ? 'inline-flex' : 'none';
+  if (skipHudBtn) skipHudBtn.style.display = phase === 'maze' ? 'inline-flex' : 'none';
   if (mazeStatusEl) mazeStatusEl.style.display = phase === 'maze' ? 'flex' : 'none';
+  if (caveBtn) caveBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
+  if (zenBtn) zenBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
+  if (caveLightingBtn) caveLightingBtn.style.display = phase === 'cave' ? 'inline-flex' : 'none';
+  if (caveProgressPill) caveProgressPill.style.display = phase === 'cave' ? 'inline-flex' : 'none';
+  if (caveReticle) caveReticle.classList.toggle('visible', phase === 'cave');
+  if (backBtn) backBtn.style.display = phase === 'cave' || phase === 'zen' ? 'inline-flex' : 'none';
   if (restBtn) {
     restBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
     restBtn.textContent = venus.resting ? '🌸 Levantarme (C)' : '🌸 Descansar (C)';
@@ -2544,9 +2698,26 @@ function updateHud() {
   if (greetBtn) greetBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
   if (sanctuaryTouchEl) sanctuaryTouchEl.dataset.visible = phase === 'sanctuary' ? 'true' : 'false';
   if (mazeTouchEl) mazeTouchEl.dataset.visible = phase === 'maze' && started && !controlsModalOpen ? 'true' : 'false';
+  if (caveTouchEl) caveTouchEl.dataset.visible = phase === 'cave' && started && !controlsModalOpen ? 'true' : 'false';
+  if (subjumps) subjumps.classList.toggle('visible', Boolean(shared.mazeCompleted));
   if (directBtn) {
-    const canSkip = getSharedState().mazeProgress.completed && phase === 'maze';
-    directBtn.style.display = canSkip ? 'inline-flex' : 'none';
+    directBtn.style.display = 'inline-flex';
+  }
+  if (unlockedBanner) {
+    unlockedBanner.classList.toggle('visible', Boolean(shared.mazeCompleted));
+  }
+  if (unlockedDate && shared.mazeUnlockedAt) {
+    try {
+      const dt = new Date(shared.mazeUnlockedAt);
+      unlockedDate.textContent = `Desbloqueado: ${dt.toLocaleDateString('es-ES')}`;
+    } catch {
+      unlockedDate.textContent = '';
+    }
+  }
+  if (startMazeBtn) {
+    startMazeBtn.textContent = shared.mazeCompleted
+      ? '↺ Volver a recorrer el laberinto'
+      : '✨ Comenzar aventura';
   }
 }
 
@@ -2596,6 +2767,26 @@ export function mount() {
     const wx = ((e.clientX - rect.left) / rect.width) * viewW + cam.x;
     const wy = ((e.clientY - rect.top) / rect.height) * viewH + cam.y;
     if (phase === 'sanctuary') {
+      if (Math.hypot(wx - CAVE_PORTAL.x, wy - (CAVE_PORTAL.y - 24)) < 56) {
+        if (Math.hypot(venus.x - CAVE_PORTAL.x, venus.y - CAVE_PORTAL.y) <= 95) {
+          enterCaveDirect();
+        } else {
+          moveTarget = { x: CAVE_PORTAL.x, y: CAVE_PORTAL.y + 8 };
+          showDialogue('Sailor Venus', 'Voy entrando al Invernadero de Zafiros...', 2.4);
+        }
+        return;
+      }
+
+      if (Math.hypot(wx - ZEN_PORTAL.x, wy - (ZEN_PORTAL.y - 24)) < 56) {
+        if (Math.hypot(venus.x - ZEN_PORTAL.x, venus.y - ZEN_PORTAL.y) <= 95) {
+          enterZenDirect();
+        } else {
+          moveTarget = { x: ZEN_PORTAL.x, y: ZEN_PORTAL.y + 8 };
+          showDialogue('Sailor Venus', 'Voy caminando hacia el Jardín Zen...', 2.4);
+        }
+        return;
+      }
+
       const clickedMateo =
         Math.hypot(wx - mateo.x, wy - (mateo.y - 18)) < 58 ||
         Math.hypot(wx - MATEO_BUSH.x, wy - (MATEO_BUSH.y - 12)) < 48;
@@ -2701,7 +2892,8 @@ export function mount() {
       if (!rafId) rafId = requestAnimationFrame(loop);
       if (started) {
         if (phase === 'maze') music.startMazeTension();
-        else music.start();
+        else if (phase === 'cave') music.startCaveMusic();
+        else if (phase !== 'zen') music.start();
       }
     }
   }, { signal });
@@ -2743,6 +2935,10 @@ export function dispose() {
   mateoHold.active = false;
   maze3d?.dispose();
   maze3d = null;
+  cave3d?.dispose();
+  cave3d = null;
+  zenGarden?.dispose();
+  zenGarden = null;
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = 0;
@@ -2760,8 +2956,7 @@ export function dispose() {
     unsubscribeAudioUi = null;
   }
   setMateoCardVisible(false);
-  music.stopMazeTension(120);
-  music.pause(120);
+  music.stopAllTracks(120);
 }
 
 export function show(visible) {
@@ -2792,8 +2987,7 @@ export function show(visible) {
       cancelAnimationFrame(rafId);
       rafId = 0;
     }
-    music.stopMazeTension(150);
-    music.pause(150);
+    music.stopAllTracks(150);
   }
 }
 
@@ -2806,6 +3000,9 @@ export function handleEscape() {
   }
   if (mateoCardOpen) {
     closeMateoCard();
+    return true;
+  }
+  if (phase === 'zen' && zenGarden?.handleEscape?.()) {
     return true;
   }
   if (started && controlsModalOpen) {
@@ -2849,14 +3046,141 @@ export function startGame() {
 }
 
 export function enterSanctuaryDirect() {
+  subSceneSeq += 1;
   started = true;
   setStartOverlayVisible(false);
   maze3d?.dispose();
   maze3d = null;
+  cave3d?.dispose();
+  cave3d = null;
+  zenGarden?.dispose();
+  zenGarden = null;
   music.stopMazeTension(250);
+  music.stopCaveMusic(250);
+  music.stopZenThemeTrack(250);
   enterSanctuary();
   music.start();
 }
+
+export async function enterCaveDirect() {
+  const token = ++subSceneSeq;
+  started = true;
+  setStartOverlayVisible(false);
+  setMateoCardVisible(false);
+  keys.clear();
+  touchVec.x = 0;
+  touchVec.y = 0;
+  moveTarget = null;
+  lastVisitedPortal = 'cave';
+
+  maze3d?.dispose();
+  maze3d = null;
+  zenGarden?.dispose();
+  zenGarden = null;
+
+  const { createCave3DController } = await import('./cave3d.js?v=20261207-1');
+  if (token !== subSceneSeq) return;
+
+  phase = 'cave';
+  setSubScene('cave');
+  cave3d?.dispose();
+  cave3d = createCave3DController({
+    onDialogue: (speaker, text, dur) => showDialogue(speaker, text, dur),
+    onExitCave: () => returnToSanctuary(),
+  });
+  cave3d.mount(document.querySelector('.sanctuary-stage-wrap'));
+  music.startCaveMusic();
+  showDialogue(
+    'Invernadero de Zafiros 💎',
+    'Camina en primera persona y toca las orquídeas, flores celestes y gemas para encender su brillo y leer sus notas.',
+    5.4
+  );
+  updateHud();
+}
+
+export async function enterZenDirect() {
+  const token = ++subSceneSeq;
+  started = true;
+  setStartOverlayVisible(false);
+  setMateoCardVisible(false);
+  keys.clear();
+  touchVec.x = 0;
+  touchVec.y = 0;
+  moveTarget = null;
+  lastVisitedPortal = 'zen';
+
+  maze3d?.dispose();
+  maze3d = null;
+  cave3d?.dispose();
+  cave3d = null;
+
+  const { createZenGardenController } = await import('./zen-garden.js?v=20261207-1');
+  if (token !== subSceneSeq) return;
+
+  phase = 'zen';
+  setSubScene('zen');
+  zenGarden?.dispose();
+  zenGarden = createZenGardenController({
+    onDialogue: (speaker, text, dur) => showDialogue(speaker, text, dur),
+    onExitZen: () => returnToSanctuary(),
+  });
+  zenGarden.mount(document.querySelector('.sanctuary-stage-wrap'));
+  updateHud();
+}
+
+export function returnToSanctuary() {
+  subSceneSeq += 1;
+  cave3d?.dispose();
+  cave3d = null;
+  zenGarden?.dispose();
+  zenGarden = null;
+  portalEntryCooldown = 1.8;
+
+  phase = 'sanctuary';
+  setSubScene('sanctuary');
+  if (canvas) canvas.style.opacity = '1';
+
+  if (lastVisitedPortal === 'cave') {
+    venus.x = CAVE_PORTAL.x;
+    venus.y = CAVE_PORTAL.y + 62;
+    venus.dir = 'down';
+  } else if (lastVisitedPortal === 'zen') {
+    venus.x = ZEN_PORTAL.x;
+    venus.y = ZEN_PORTAL.y - 62;
+    venus.dir = 'up';
+  }
+  cam.x = venus.x - viewW / 2;
+  cam.y = venus.y - viewH / 2;
+
+  setMazeProgress({
+    state: MAZE_PHASE_STATES.SANCTUARY_ACTIVE,
+    transitionProgress: 1,
+    threatProximity: 0,
+    alertActive: false,
+  });
+  music.setScenePhase('sanctuary');
+  music.start();
+  showDialogue('Mew ✨', 'De vuelta en la pradera celeste~', 2.8);
+  updateHud();
+}
+
+export function caveInspect() {
+  if (phase !== 'cave') return false;
+  return cave3d?.inspectFocused?.() ?? false;
+}
+
+export function caveToggleLighting() {
+  if (phase !== 'cave') return;
+  cave3d?.toggleLightingMode?.();
+}
+
+export function zenSelectTool(tool) { return zenGarden?.selectTool?.(tool); }
+export function zenSelectTheme(theme) { return zenGarden?.selectTheme?.(theme); }
+export function zenClearSand() { return zenGarden?.clearSand?.(); }
+export function zenToggleAudio() { return zenGarden?.toggleAudio?.(); }
+export function zenNextQueenTrack() { return zenGarden?.nextQueenTrack?.(); }
+export function zenOpenDedication() { return zenGarden?.openDedication?.(); }
+export function zenCloseDedication() { return zenGarden?.closeDedication?.(); }
 
 export function toggleControlsOverlay() {
   if (!started) return;
@@ -2891,12 +3215,22 @@ export function capture() {
   let href = null;
   if (phase === 'maze' || phase === 'transition') {
     href = maze3d?.capture();
+  } else if (phase === 'cave') {
+    href = cave3d?.capture();
+  } else if (phase === 'zen') {
+    href = zenGarden?.capture();
   } else if (canvas) {
     href = canvas.toDataURL('image/png');
   }
   if (!href) return;
   const a = document.createElement('a');
-  a.download = phase === 'sanctuary' ? 'santuario-celeste.png' : 'laberinto-de-mew.png';
+  a.download = phase === 'cave'
+    ? 'cueva-zafiros.png'
+    : phase === 'zen'
+      ? 'jardin-zen-celeste.png'
+      : phase === 'sanctuary'
+        ? 'santuario-celeste.png'
+        : 'laberinto-de-mew.png';
   a.href = href;
   a.click();
 }

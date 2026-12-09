@@ -17,3 +17,9 @@
 - [0008 — Estado global centralizado y pipeline de audio `.mp3` sin saturación](0008-estado-global-y-audio-mp3.md): aceptada.
 
 - [0009 — Laberinto difícil estilo FNAF y transición gradual al Santuario Celeste](0009-laberinto-fnaf-y-transicion.md): aceptada.
+
+- [0010 — Persistencia local, salto amigable del laberinto, modo mobile y ciclo de vida](0010-persistencia-salto-y-mobile-first.md): aceptada.
+
+- [0011 — Invernadero / Cueva de Zafiros en primera persona 3D](0011-cueva-zafiros-primera-persona.md): aceptada.
+
+- [0012 — Jardín Zen interactivo celeste y cierre emocional](0012-jardin-zen-interactivo.md): aceptada.

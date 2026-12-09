@@ -42,6 +42,7 @@ let world = null;
 let sunX = 0;
 let sunY = 0;
 let dragging = false;
+let lifecycleAbort = null;
 
 const maskCache = new Map();
 
@@ -664,9 +665,13 @@ function init() {
   sunX = gw * 0.62;
   sunY = world.deck - 3;
 
+  lifecycleAbort?.abort();
+  lifecycleAbort = new AbortController();
+  const { signal } = lifecycleAbort;
+
   if (audio) {
-    audio.addEventListener('loadedmetadata', updateAudioTimeline);
-    audio.addEventListener('timeupdate', updateAudioTimeline);
+    audio.addEventListener('loadedmetadata', updateAudioTimeline, { signal });
+    audio.addEventListener('timeupdate', updateAudioTimeline, { signal });
   }
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -674,19 +679,38 @@ function init() {
     canvas.setPointerCapture?.(e.pointerId);
     moveSunFromPointer(e);
     if (audio && audio.paused && !paused) startWebAudio();
-  });
+  }, { signal });
   canvas.addEventListener('pointermove', (e) => {
     if (dragging) moveSunFromPointer(e);
-  });
+  }, { signal });
   canvas.addEventListener('pointerup', () => {
     dragging = false;
-  });
+  }, { signal });
   canvas.addEventListener('pointercancel', () => {
     dragging = false;
-  });
+  }, { signal });
+  document.addEventListener('visibilitychange', onVisibilityChange, { signal });
 
   syncPlayButton();
   drawFrame();
+}
+
+export function mount() {
+  init();
+}
+
+export function dispose() {
+  active = false;
+  dragging = false;
+  audio?.pause();
+  cancelAnimationFrame(raf);
+  raf = 0;
+  lifecycleAbort?.abort();
+  lifecycleAbort = null;
+  ctx = null;
+  glowCtx = null;
+  glowCanvas = null;
+  imageData = null;
 }
 
 export function show(value) {
@@ -806,7 +830,7 @@ export function capture() {
   link.click();
 }
 
-document.addEventListener('visibilitychange', () => {
+function onVisibilityChange() {
   if (document.hidden) {
     audio?.pause();
     return;
@@ -818,4 +842,4 @@ document.addEventListener('visibilitychange', () => {
     }
     startWebAudio();
   }
-});
+}

@@ -394,5 +394,56 @@ export const SPRITE_DATA = {
     "cellW": 88,
     "cellH": 56,
     "frames": 10
+  },
+  "caveGrotto": {
+    "src": "images/sprites/cave_grotto.png",
+    "width": 270,
+    "height": 360
+  },
+  "caveFlower": {
+    "src": "images/sprites/cave_flower.png",
+    "cellW": 66,
+    "cellH": 98,
+    "frames": 7,
+    "anims": {
+      "idle": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "caveGems": {
+    "src": "images/sprites/cave_gems.png",
+    "cellW": 44,
+    "cellH": 44,
+    "frames": 14,
+    "rows": {
+      "sapphire": 0,
+      "emerald": 1,
+      "topaz": 2,
+      "pinkCrystal": 3,
+      "pearl": 4,
+      "goldPrism": 5,
+      "cyanStar": 6,
+      "amethyst": 7,
+      "ruby": 8,
+      "obsidianHeart": 9
+    }
+  },
+  "zenForlorn": {
+    "src": "images/sprites/zen_forlorn.png",
+    "cellW": 220,
+    "cellH": 220,
+    "frames": 12
+  },
+  "queenVinyl": {
+    "src": "images/sprites/queen_vinyl.png",
+    "width": 144,
+    "height": 144
   }
 };

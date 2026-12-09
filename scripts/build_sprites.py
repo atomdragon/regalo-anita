@@ -813,6 +813,143 @@ def build_mateo():
     }
 
 
+def build_cave_grotto():
+    """Optimiza la ilustracion pixel-art de la gruta celeste manteniendo nitidez."""
+    src = Image.open(SPRITE_DIR / "cave_grotto.png").convert("RGBA")
+    out_w, out_h = 270, 360
+    resized = src.resize((out_w, out_h), Image.Resampling.NEAREST)
+    resized.save(OUT_IMG_DIR / "cave_grotto.png", optimize=True)
+    return {
+        "src": "images/sprites/cave_grotto.png",
+        "width": out_w,
+        "height": out_h,
+    }
+
+
+def build_cave_flower():
+    """Empaqueta los 7 cuadros transparentes de junel-bitancor-flower-idle-export.gif."""
+    gif = Image.open(OUT_IMG_DIR / "junel-bitancor-flower-idle-export.gif")
+    raw_frames = [np.array(f.convert("RGBA")) for f in ImageSequence.Iterator(gif)]
+    # Union de alpha en todos los cuadros para mantener el tallo fijo sin saltos
+    alpha_union = np.max([fr[..., 3] for fr in raw_frames], axis=0) > 20
+    ys, xs = np.where(alpha_union)
+    x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+
+    cell_w, cell_h = 66, 98
+    atlas = Image.new("RGBA", (cell_w * len(raw_frames), cell_h), (0, 0, 0, 0))
+    for idx, fr in enumerate(raw_frames):
+        cropped = Image.fromarray(fr[y0:y1, x0:x1], mode="RGBA").resize(
+            (cell_w, cell_h), Image.Resampling.NEAREST
+        )
+        atlas.paste(cropped, (idx * cell_w, 0), cropped)
+
+    atlas.save(OUT_IMG_DIR / "cave_flower.png", optimize=True)
+    return {
+        "src": "images/sprites/cave_flower.png",
+        "cellW": cell_w,
+        "cellH": cell_h,
+        "frames": len(raw_frames),
+        "anims": {"idle": list(range(len(raw_frames)))},
+    }
+
+
+def build_cave_gems():
+    """Extrae las 10 gemas animadas (14 cuadros) con fondo transparente en una grilla uniforme."""
+    gif = Image.open(OUT_IMG_DIR / "3763e0a5667165d233413423677ea295.gif")
+    raw_frames = [np.array(f.convert("RGB")) for f in ImageSequence.Iterator(gif)]
+    bg_color = raw_frames[0][0, 0].astype(int)
+
+    def is_slate_bg(px):
+        return int(np.abs(px.astype(int) - bg_color).max()) <= 14
+
+    # 2 filas x 5 columnas exactas segun bounding boxes del sprite sheet original
+    gem_boxes = [
+        ("sapphire", (46, 54, 128, 144)),
+        ("emerald", (134, 54, 202, 144)),
+        ("topaz", (206, 54, 288, 144)),
+        ("pinkCrystal", (286, 54, 368, 144)),
+        ("pearl", (366, 54, 448, 144)),
+        ("goldPrism", (46, 160, 128, 250)),
+        ("cyanStar", (124, 160, 210, 250)),
+        ("amethyst", (206, 160, 282, 250)),
+        ("ruby", (286, 160, 368, 250)),
+        ("obsidianHeart", (366, 160, 448, 250)),
+    ]
+
+    cell_size = 44
+    n_frames = len(raw_frames)
+    atlas = Image.new("RGBA", (cell_size * n_frames, cell_size * len(gem_boxes)), (0, 0, 0, 0))
+    rows = {}
+
+    for row_idx, (gem_name, (x0, y0, x1, y1)) in enumerate(gem_boxes):
+        rows[gem_name] = row_idx
+        for f_idx, rgb in enumerate(raw_frames):
+            crop = rgb[y0:y1, x0:x1]
+            bg_mask = flood_bg_mask(crop, is_slate_bg)
+            rgba = np.zeros((crop.shape[0], crop.shape[1], 4), dtype=np.uint8)
+            rgba[..., :3] = crop
+            rgba[..., 3] = np.where(bg_mask, 0, 255)
+            cleaned = Image.fromarray(rgba, mode="RGBA")
+            placed = crop_tight_and_place(cleaned, cell_size, cell_size, align="center")
+            atlas.paste(placed, (f_idx * cell_size, row_idx * cell_size), placed)
+
+    atlas.save(OUT_IMG_DIR / "cave_gems.png", optimize=True)
+    return {
+        "src": "images/sprites/cave_gems.png",
+        "cellW": cell_size,
+        "cellH": cell_size,
+        "frames": n_frames,
+        "rows": rows,
+    }
+
+
+def build_zen_forlorn():
+    """Muestrea 12 cuadros de dream-8bit-forlorn.gif hacia una tira PNG compacta con borde circular suave."""
+    gif = Image.open(OUT_IMG_DIR / "dream-8bit-forlorn.gif")
+    raw_frames = [np.array(f.convert("RGBA")) for f in ImageSequence.Iterator(gif)]
+    sample_indices = np.linspace(0, len(raw_frames) - 1, 12, dtype=int).tolist()
+    cell_size = 220
+
+    # Mascara circular para retirar el fondo oscuro cuadrado exterior manteniendo el oasis
+    yy, xx = np.mgrid[0:cell_size, 0:cell_size]
+    center = (cell_size - 1) / 2.0
+    dist = np.hypot(xx - center, yy - center) / (cell_size * 0.48)
+    alpha_mask = np.clip((1.03 - dist) * 14.0, 0.0, 1.0)
+    alpha_u8 = (alpha_mask * 255).astype(np.uint8)
+
+    atlas = Image.new("RGBA", (cell_size * len(sample_indices), cell_size), (0, 0, 0, 0))
+    for i, fi in enumerate(sample_indices):
+        im = Image.fromarray(raw_frames[fi], mode="RGBA").resize(
+            (cell_size, cell_size), Image.Resampling.NEAREST
+        )
+        arr = np.array(im)
+        arr[..., 3] = np.minimum(arr[..., 3], alpha_u8)
+        atlas.paste(Image.fromarray(arr, mode="RGBA"), (i * cell_size, 0))
+
+    # Cuantizar paleta adaptativa para mantener peso ligero (< 300 KB) sin perder pixel art
+    atlas_q = atlas.quantize(colors=64, method=Image.Quantize.FASTOCTREE).convert("RGBA")
+    atlas_q.save(OUT_IMG_DIR / "zen_forlorn.png", optimize=True)
+    return {
+        "src": "images/sprites/zen_forlorn.png",
+        "cellW": cell_size,
+        "cellH": cell_size,
+        "frames": len(sample_indices),
+    }
+
+
+def build_queen_vinyl():
+    """Empaqueta la portada pixel-art de Queen II (images.jpeg) en formato cuadrado optimizado."""
+    src = Image.open(OUT_IMG_DIR / "images.jpeg").convert("RGBA")
+    size = 144
+    out = src.resize((size, size), Image.Resampling.LANCZOS)
+    out.save(OUT_IMG_DIR / "queen_vinyl.png", optimize=True)
+    return {
+        "src": "images/sprites/queen_vinyl.png",
+        "width": size,
+        "height": size,
+    }
+
+
 def main():
     OUT_IMG_DIR.mkdir(parents=True, exist_ok=True)
     water = build_water_assets()
@@ -831,6 +968,11 @@ def main():
         "sakuraPetals": build_sakura_petals(),
         "waterRipples": water["ripples"],
         "waterSplash": water["splash"],
+        "caveGrotto": build_cave_grotto(),
+        "caveFlower": build_cave_flower(),
+        "caveGems": build_cave_gems(),
+        "zenForlorn": build_zen_forlorn(),
+        "queenVinyl": build_queen_vinyl(),
     }
     js_content = (
         "// Generado automaticamente por scripts/build_sprites.py\n"

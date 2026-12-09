@@ -8,7 +8,9 @@ import * as music from './ambient-music.js?v=20261207-1';
 import {
   MAZE_CONFIG,
   MAZE_PHASE_STATES,
+  applyStickCurve,
   clamp,
+  computeTouchLookDelta,
   createMazeSimulation,
   stepMazeSimulation,
   toggleSimulationFlashlight,
@@ -21,29 +23,39 @@ const SANCTUARY_BG = new T.Color(0xbae6fd);
 const HORROR_AMB = new T.Color(0x1a2642);
 const SANCTUARY_AMB = new T.Color(0xf0f9ff);
 
-function createProceduralBrickTexture() {
+function isMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia?.('(pointer: coarse)')?.matches ||
+    window.innerWidth <= 850 ||
+    window.innerHeight <= 520
+  );
+}
+
+function createProceduralBrickTexture(size = 128) {
+  const scale = size / 128;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = size;
+  c.height = size;
   const g = c.getContext('2d');
   g.fillStyle = '#182436';
-  g.fillRect(0, 0, 128, 128);
+  g.fillRect(0, 0, size, size);
   for (let row = 0; row < 4; row++) {
-    const y = row * 32;
-    const offset = row % 2 === 0 ? 0 : 32;
+    const y = Math.round(row * 32 * scale);
+    const offset = row % 2 === 0 ? 0 : Math.round(32 * scale);
     for (let col = -1; col < 3; col++) {
-      const x = col * 64 + offset;
+      const x = Math.round(col * 64 * scale) + offset;
       const shade = 20 + ((row * 7 + col * 13) & 15);
       g.fillStyle = `rgb(${shade}, ${shade + 12}, ${shade + 22})`;
-      g.fillRect(x + 2, y + 2, 60, 28);
+      g.fillRect(x + 1, y + 1, Math.round(60 * scale), Math.round(28 * scale));
       g.fillStyle = 'rgba(0, 0, 0, 0.28)';
-      g.fillRect(x + 2, y + 24, 60, 6);
+      g.fillRect(x + 1, y + Math.round(24 * scale), Math.round(60 * scale), Math.max(2, Math.round(6 * scale)));
     }
   }
-  // Grano sutil
-  for (let i = 0; i < 420; i++) {
-    const px = (i * 53) % 128;
-    const py = (i * 97) % 128;
+  const specks = size <= 64 ? 140 : 420;
+  for (let i = 0; i < specks; i++) {
+    const px = (i * 53) % size;
+    const py = (i * 97) % size;
     g.fillStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.08)';
     g.fillRect(px, py, 2, 2);
   }
@@ -54,22 +66,24 @@ function createProceduralBrickTexture() {
   return tex;
 }
 
-function createProceduralFloorTexture(repeatX, repeatZ) {
+function createProceduralFloorTexture(repeatX, repeatZ, size = 128) {
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = size;
+  c.height = size;
   const g = c.getContext('2d');
+  const half = size / 2;
   g.fillStyle = '#101826';
-  g.fillRect(0, 0, 128, 128);
+  g.fillRect(0, 0, size, size);
   g.strokeStyle = '#1b293d';
-  g.lineWidth = 3;
-  g.strokeRect(2, 2, 60, 60);
-  g.strokeRect(66, 2, 60, 60);
-  g.strokeRect(2, 66, 60, 60);
-  g.strokeRect(66, 66, 60, 60);
-  for (let i = 0; i < 360; i++) {
-    const px = (i * 41) % 128;
-    const py = (i * 73) % 128;
+  g.lineWidth = size <= 64 ? 2 : 3;
+  g.strokeRect(1, 1, half - 2, half - 2);
+  g.strokeRect(half + 1, 1, half - 2, half - 2);
+  g.strokeRect(1, half + 1, half - 2, half - 2);
+  g.strokeRect(half + 1, half + 1, half - 2, half - 2);
+  const specks = size <= 64 ? 120 : 360;
+  for (let i = 0; i < specks; i++) {
+    const px = (i * 41) % size;
+    const py = (i * 73) % size;
     g.fillStyle = i % 3 ? 'rgba(148,163,184,0.03)' : 'rgba(0,0,0,0.1)';
     g.fillRect(px, py, 2, 2);
   }
@@ -118,6 +132,9 @@ export function createMaze3DController(callbacks = {}) {
   let sanctuaryCompleteFired = false;
   let lastHudState = '';
   let lastReportedBattery = -1;
+  let mobileMode = false;
+  let maxPixelRatio = 2;
+  let slowFrames = 0;
 
   const camStartPos = new T.Vector3();
   const camEndPos = new T.Vector3();
@@ -157,7 +174,8 @@ export function createMaze3DController(callbacks = {}) {
     const worldH = sim.rows * cs;
 
     // Suelo y techo compartidos (sin shadow maps)
-    const floorTex = trackTex(createProceduralFloorTexture(sim.cols, sim.rows));
+    const texSize = mobileMode ? 64 : 128;
+    const floorTex = trackTex(createProceduralFloorTexture(sim.cols, sim.rows, texSize));
     const floorMat = trackMat(new T.MeshStandardMaterial({
       map: floorTex,
       roughness: 0.92,
@@ -187,7 +205,7 @@ export function createMaze3DController(callbacks = {}) {
         if (sim.grid[gz][gx] === 1) wallCells.push([gx, gz]);
       }
     }
-    const wallTex = trackTex(createProceduralBrickTexture());
+    const wallTex = trackTex(createProceduralBrickTexture(mobileMode ? 64 : 128));
     const wallGeo = trackGeo(new T.BoxGeometry(cs, wh, cs));
     const wallMat = trackMat(new T.MeshStandardMaterial({
       map: wallTex,
@@ -309,7 +327,7 @@ export function createMaze3DController(callbacks = {}) {
     if (!renderer || !camera || !hostContainer) return;
     const rect = hostContainer.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     renderer.setSize(rect.width, rect.height, false);
     camera.aspect = rect.width / rect.height;
     camera.updateProjectionMatrix();
@@ -349,7 +367,8 @@ export function createMaze3DController(callbacks = {}) {
     staticCtx.clearRect(0, 0, w, h);
     if (intensity < 0.04 && sim.state !== MAZE_PHASE_STATES.INTRO_TENSION) return;
 
-    const count = isFail ? 950 : Math.floor(140 + intensity * 500);
+    const rawCount = isFail ? 950 : Math.floor(140 + intensity * 500);
+    const count = mobileMode ? Math.floor(rawCount * 0.45) : rawCount;
     for (let i = 0; i < count; i++) {
       const rx = Math.random() * w;
       const ry = Math.random() * h;
@@ -521,8 +540,9 @@ export function createMaze3DController(callbacks = {}) {
           const dy = e.clientY - touchLook.lastY;
           touchLook.lastX = e.clientX;
           touchLook.lastY = e.clientY;
-          pendingYaw -= dx * 0.0052;
-          pendingPitch -= dy * 0.0042;
+          const look = computeTouchLookDelta(dx, dy, 0.0054);
+          pendingYaw += look.yawDelta;
+          pendingPitch += look.pitchDelta;
           return;
         }
         if (dragLook.active && e.pointerId === dragLook.pointerId) {
@@ -568,21 +588,22 @@ export function createMaze3DController(callbacks = {}) {
     const joyBase = document.getElementById('maze-joystick');
     const joyKnob = document.getElementById('maze-joystick-knob');
     if (joyBase && joyKnob) {
-      const maxR = 34;
       const updateStick = (clientX, clientY) => {
         const r = joyBase.getBoundingClientRect();
+        const stickR = Math.max(26, r.width * 0.34);
         const cx = r.left + r.width / 2;
         const cy = r.top + r.height / 2;
         let dx = clientX - cx;
         let dy = clientY - cy;
         const dist = Math.hypot(dx, dy);
-        if (dist > maxR) {
-          dx = (dx / dist) * maxR;
-          dy = (dy / dist) * maxR;
+        if (dist > stickR) {
+          dx = (dx / dist) * stickR;
+          dy = (dy / dist) * stickR;
         }
         joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-        joyVec.x = clamp(dx / maxR, -1, 1);
-        joyVec.y = clamp(-dy / maxR, -1, 1); // arriba = adelante (+1)
+        const curved = applyStickCurve(dx / stickR, -dy / stickR, 0.14);
+        joyVec.x = curved.x;
+        joyVec.y = curved.y;
       };
       const resetStick = () => {
         joyPointerId = null;
@@ -612,14 +633,27 @@ export function createMaze3DController(callbacks = {}) {
 
     const sprintBtn = document.getElementById('maze-touch-sprint');
     if (sprintBtn) {
-      sprintBtn.addEventListener('pointerdown', (e) => {
+      const syncSprintBtn = () => {
+        sprintBtn.setAttribute('aria-pressed', String(virtualSprint));
+        sprintBtn.textContent = virtualSprint ? '⚡ Corriendo' : '⚡ Correr';
+        sprintBtn.classList.toggle('primary', virtualSprint);
+      };
+      syncSprintBtn();
+      sprintBtn.addEventListener('click', (e) => {
         e.preventDefault();
-        virtualSprint = true;
+        setInputMode('touch');
+        virtualSprint = !virtualSprint;
+        syncSprintBtn();
       }, { signal });
-      const off = () => { virtualSprint = false; };
-      sprintBtn.addEventListener('pointerup', off, { signal });
-      sprintBtn.addEventListener('pointercancel', off, { signal });
-      sprintBtn.addEventListener('pointerleave', off, { signal });
+    }
+
+    const turnBtn = document.getElementById('maze-touch-turn');
+    if (turnBtn) {
+      turnBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (!active || pausedInput) return;
+        pendingYaw += Math.PI;
+      }, { signal });
     }
 
     const hintBtnTouch = document.getElementById('maze-touch-hint');
@@ -642,6 +676,9 @@ export function createMaze3DController(callbacks = {}) {
 
     mounted = true;
     active = true;
+    mobileMode = isMobileViewport();
+    maxPixelRatio = mobileMode ? 1.35 : 2;
+    slowFrames = 0;
     transitionStartedFired = false;
     mewFoundFired = false;
     sanctuaryCompleteFired = false;
@@ -649,8 +686,8 @@ export function createMaze3DController(callbacks = {}) {
     pointerLockExitAt = 0;
 
     if (staticCanvas) {
-      staticCanvas.width = 320;
-      staticCanvas.height = 180;
+      staticCanvas.width = mobileMode ? 160 : 320;
+      staticCanvas.height = mobileMode ? 90 : 180;
       staticCtx = staticCanvas.getContext('2d');
     }
 
@@ -661,11 +698,11 @@ export function createMaze3DController(callbacks = {}) {
 
     renderer = new T.WebGLRenderer({
       canvas: canvas3d,
-      antialias: true,
+      antialias: !mobileMode,
       preserveDrawingBuffer: true,
-      powerPreference: 'high-performance',
+      powerPreference: mobileMode ? 'default' : 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     renderer.shadowMap.enabled = false;
 
     scene = new T.Scene();
@@ -709,6 +746,17 @@ export function createMaze3DController(callbacks = {}) {
 
   function update(dt) {
     if (!mounted || !active || !sim || !renderer || !scene || !camera) return;
+
+    if (dt > 0.042 && maxPixelRatio > 1) {
+      slowFrames += 1;
+      if (slowFrames > 45) {
+        maxPixelRatio = 1;
+        syncCanvasSize();
+        slowFrames = 0;
+      }
+    } else {
+      slowFrames = 0;
+    }
 
     let forward = joyVec.y;
     let strafe = joyVec.x;

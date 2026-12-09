@@ -86,7 +86,8 @@ const player = createAsciiPlayer({
   },
 });
 
-export const { show, play, restart, seek, mute, capture } = player;
+export const { show, play, restart, seek, mute, capture, dispose } = player;
+export function mount() { return show(true); }
 
 document.querySelector('#caption-mode').addEventListener('change', () => captions(true));
 

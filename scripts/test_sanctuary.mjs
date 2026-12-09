@@ -20,17 +20,25 @@ import * as music from '../js/ambient-music.js';
 import {
   MAZE_PHASE_STATES,
   getSharedState,
+  markMazeCompleted,
   resetMazeProgress,
   resetSharedStateForTest,
   setActiveScene,
   setAudioState,
+  setCaveLighting,
   setInputMode,
   setMazeProgress,
+  setStorageAdapter,
+  setSubScene,
   subscribeSharedState,
+  toggleCaveOrnament,
+  updateZenGarden,
 } from '../js/shared-state.js';
 import {
   MAZE_CONFIG,
+  applyStickCurve,
   cellToWorld,
+  computeTouchLookDelta,
   createMazeSimulation,
   findMazePathBfs,
   generateDifficultMaze,
@@ -40,6 +48,23 @@ import {
   stepMazeSimulation,
   toggleSimulationFlashlight,
 } from '../js/maze-core.js';
+import {
+  CAVE_CONFIG,
+  CAVE_ITEMS,
+  createCaveSimulation,
+  findFocusedCaveItem,
+  resolveCircleCaveCollision,
+  stepCaveSimulation,
+} from '../js/cave-core.js';
+import {
+  ZEN_CONFIG,
+  ZEN_THEMES,
+  createSandGrid,
+  isDedicationReady,
+  placeZenSprout,
+  smoothSandGrid,
+  stampRakeSegment,
+} from '../js/zen-core.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -271,7 +296,7 @@ test('index.html and app.js maintain lazy-loading budget and complete window han
   assert.equal(/preload="auto"/.test(html), false, 'Secondary audio must not use preload="auto"');
 
   // app.js no debe importar estaticamente modulos pesados de escena
-  assert.equal(/^import\s+.*from\s+['"]\.\/(tree|hachiware|lakeside|sunset-bridge|sanctuary|maze3d)\.js/m.test(appJs), false);
+  assert.equal(/^import\s+.*from\s+['"]\.\/(tree|hachiware|lakeside|sunset-bridge|sanctuary|maze3d|cave3d|zen-garden)\.js/m.test(appJs), false);
 
   // Todos los onclick="fn(...)" en index.html deben estar asignados en window dentro de app.js
   const onclickFns = new Set(
@@ -281,4 +306,144 @@ test('index.html and app.js maintain lazy-loading budget and complete window han
     const wired = appJs.includes(`window.${fn}`) || new RegExp(`\\b${fn}\\s*:`).test(appJs);
     assert.equal(wired, true, `Handler ${fn} from index.html must be wired in js/app.js`);
   }
+});
+
+test('shared-state persists mazeCompleted, mazeUnlockedAt, caveOrnaments and zenGarden cleanly across reloads', () => {
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  setStorageAdapter(mockStorage);
+  resetSharedStateForTest({ clearStorage: true });
+
+  assert.equal(getSharedState().mazeCompleted, false);
+  assert.equal(getSharedState().mazeUnlockedAt, null);
+
+  markMazeCompleted('2026-12-09T04:00:00.000Z');
+  toggleCaveOrnament('crystals', 'sapphire_main', true);
+  setCaveLighting('moon');
+  updateZenGarden({
+    exploredThemes: ['celeste', 'queen'],
+    dedicationUnlocked: false,
+  });
+
+  // Simular recarga hidratando desde storage
+  resetSharedStateForTest({ clearStorage: false });
+  const reloaded = getSharedState();
+  assert.equal(reloaded.mazeCompleted, true);
+  assert.equal(reloaded.mazeUnlockedAt, '2026-12-09T04:00:00.000Z');
+  assert.equal(reloaded.mazeProgress.completed, true);
+  assert.equal(reloaded.caveOrnaments.lightingMode, 'moon');
+  assert.equal(reloaded.caveOrnaments.crystals.sapphire_main, true);
+  assert.deepEqual(reloaded.zenGarden.exploredThemes, ['celeste', 'queen']);
+
+  // Recuperacion segura ante JSON corrupto
+  mockStorage.setItem('rincon-celeste-state-v1', '{broken-json');
+  resetSharedStateForTest({ clearStorage: false });
+  assert.equal(getSharedState().mazeCompleted, false);
+  setSubScene('cave');
+  assert.equal(getSharedState().subScene, 'cave');
+  setStorageAdapter(null);
+});
+
+test('maze-core applyStickCurve and computeTouchLookDelta normalize deadzone and mobile touch look', () => {
+  const dead = applyStickCurve(0.05, -0.06, 0.14);
+  assert.deepEqual(dead, { x: 0, y: 0 });
+
+  const full = applyStickCurve(1.4, 1.4, 0.14);
+  const mag = Math.hypot(full.x, full.y);
+  assert.ok(mag <= 1.0001 && mag >= 0.99);
+
+  const mid = applyStickCurve(0, 0.57, 0.14);
+  assert.ok(mid.y > 0 && mid.y < 0.57, 'Exponential stick curve should give finer control near center');
+
+  const look = computeTouchLookDelta(20, 4, 0.005);
+  assert.ok(look.yawDelta < 0);
+  assert.equal(look.pitchDelta, 0, 'Horizontal-dominant touch drag should suppress tiny vertical jitter');
+});
+
+test('ambient-music cave, zen theme, ducking and stopAllTracks degrade gracefully in Node', () => {
+  assert.equal(music.startCaveMusic(), false);
+  assert.equal(music.playZenThemeTrack('queen-wings'), false);
+  music.duckMusic(0.3, 500);
+  music.playCrystalChimeSfx(2);
+  music.playBloomSfx();
+  music.playDedicationSfx();
+  music.stopCaveMusic(200);
+  music.stopZenThemeTrack(200);
+  music.stopAllTracks(150);
+  assert.equal(music.getState().playing, false);
+});
+
+test('all scene modules expose standardized lifecycle hooks (mount/show/dispose)', () => {
+  for (const rel of ['js/tree.js', 'js/hachiware.js', 'js/lakeside.js', 'js/sunset-bridge.js', 'js/sanctuary.js']) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.match(src, /export\s+(async\s+)?function\s+show\b|export\s+const\s*\{[^}]*\bshow\b/, `${rel} must export show`);
+    assert.match(src, /export\s+(async\s+)?function\s+dispose\b|export\s+const\s*\{[^}]*\bdispose\b/, `${rel} must export dispose`);
+  }
+  for (const rel of ['js/cave3d.js', 'js/zen-garden.js']) {
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.match(src, /\bmount\b/, `${rel} must define mount`);
+    assert.match(src, /\bupdate\b/, `${rel} must define update`);
+    assert.match(src, /\bdispose\b/, `${rel} must define dispose`);
+  }
+});
+
+test('cave-core resolves circular boundary & obstacle sliding and detects focused items and exit portal', () => {
+  const sim = createCaveSimulation();
+  assert.ok(CAVE_ITEMS.length >= 9, 'Sapphire Cave must contain crystals, orchids, and shrine');
+
+  // Limite circular exterior de la caverna
+  const wallPush = resolveCircleCaveCollision(CAVE_CONFIG.CHAMBER_RADIUS + 2, 0, CAVE_CONFIG.PLAYER_RADIUS);
+  assert.ok(Math.hypot(wallPush.x, wallPush.z) <= CAVE_CONFIG.CHAMBER_RADIUS - CAVE_CONFIG.PLAYER_RADIUS + 1e-4);
+
+  // Colision con el estanque central mantiene deslizamiento lateral
+  const poolPush = resolveCircleCaveCollision(0.2, 0.2, CAVE_CONFIG.PLAYER_RADIUS);
+  assert.ok(Math.hypot(poolPush.x, poolPush.z - 0.2) >= 1.45 + CAVE_CONFIG.PLAYER_RADIUS - 1e-4);
+
+  // Mirar directamente hacia el Zafiro del Lucero (-2.4, -2.5) a poca distancia
+  const sapphire = CAVE_ITEMS.find((i) => i.id === 'sapphire_main');
+  sim.player.x = sapphire.x;
+  sim.player.z = sapphire.z + 2.0;
+  sim.player.yaw = 0; // mirando hacia -Z
+  const focused = findFocusedCaveItem(sim);
+  assert.equal(focused?.id, 'sapphire_main');
+
+  // Caminar hacia el portal de salida dispara evento exitPortal (tras gracia inicial)
+  sim.portalGrace = 0;
+  sim.player.x = 0;
+  sim.player.z = CAVE_CONFIG.EXIT_PORTAL.z - 1.1;
+  sim.player.yaw = Math.PI; // mirando +Z
+  stepCaveSimulation(sim, 0.05, { forward: 1 });
+  assert.equal(sim.events.some((e) => e.type === 'exitPortal'), false);
+  sim.player.z = CAVE_CONFIG.EXIT_PORTAL.z;
+  stepCaveSimulation(sim, 0.05, {});
+  assert.equal(sim.events.some((e) => e.type === 'exitPortal'), true);
+});
+
+test('zen-core stamps sand rake grooves, places themed sprouts, and unlocks emotional dedication', () => {
+  assert.equal(ZEN_THEMES.length, 5);
+  const grid = createSandGrid();
+  assert.equal(grid.length, ZEN_CONFIG.GRID_W * ZEN_CONFIG.GRID_H);
+
+  // Rastrillar en zona libre de arena modifica celdas locales sin tocar el estanque
+  stampRakeSegment(grid, 0.2, 0.5, 0.5, 0.5);
+  const midCell = grid[Math.floor(0.5 * ZEN_CONFIG.GRID_H) * ZEN_CONFIG.GRID_W + Math.floor(0.35 * ZEN_CONFIG.GRID_W)];
+  assert.ok(Math.abs(midCell) > 0.15, 'Rake segment should carve visible sand ridge/trough');
+
+  smoothSandGrid(grid);
+  const flatCell = grid[Math.floor(0.5 * ZEN_CONFIG.GRID_H) * ZEN_CONFIG.GRID_W + Math.floor(0.35 * ZEN_CONFIG.GRID_W)];
+  assert.equal(flatCell, 0);
+
+  let state = { sprouts: [], exploredThemes: [], activeTheme: null, dedicationUnlocked: false };
+  state = placeZenSprout(state, 'celeste', 0.25, 0.55);
+  state = placeZenSprout(state, 'queen', 0.45, 0.65);
+  assert.equal(isDedicationReady(state), false);
+
+  state = placeZenSprout(state, 'chiikawa', 0.35, 0.4);
+  assert.equal(state.sprouts.length, 3);
+  assert.equal(isDedicationReady(state), true);
+  assert.equal(state.dedicationUnlocked, true);
 });
