@@ -198,6 +198,153 @@ function createLeafGeometry() {
   return new T.ShapeGeometry(shape, 4);
 }
 
+function colorForDogVoxel(cx, cy, cz) {
+  // Paleta tricolor inspirada en la referencia voxel: blanco, negro carbon y canela calido
+  if (cy < 0.055) return [0.95, 0.95, 0.94]; // patitas blancas
+  if (cz < -0.185 && cy > 0.21) {
+    if (cy > 0.315 || cz < -0.245) return [0.95, 0.95, 0.94]; // punta blanca de la cola
+    return cy > 0.27 && cz > -0.225 ? [0.11, 0.13, 0.16] : [0.76, 0.47, 0.21];
+  }
+  if (cz > 0.075 && cz < 0.195 && cy >= 0.09 && cy < 0.27 && Math.abs(cx) < 0.052) {
+    return [0.95, 0.95, 0.94]; // pecho blanco
+  }
+  if (cz > 0.21) {
+    if (cz > 0.252 && cy > 0.275 && Math.abs(cx) < 0.024) return [0.11, 0.13, 0.16]; // trufa negra
+    if (cy < 0.318) return [0.95, 0.95, 0.94]; // hocico blanco
+  }
+  if (cz > 0.155 && cy >= 0.30 && cy < 0.40 && Math.abs(cx) < 0.017) {
+    return [0.95, 0.95, 0.94]; // linea blanca en la frente
+  }
+  if (cy >= 0.36) {
+    if (cz > 0.125 && Math.abs(cx) < 0.055 && cy < 0.415) return [0.76, 0.47, 0.21]; // interior orejas
+    return [0.11, 0.13, 0.16]; // orejas negras
+  }
+  if (cz > 0.145 && cz <= 0.215 && cy >= 0.29 && cy < 0.37 && Math.abs(cx) >= 0.017 && Math.abs(cx) < 0.068) {
+    if (cy >= 0.352 && Math.abs(cx) < 0.042) return [0.76, 0.47, 0.21]; // cejitas canela
+    return [0.11, 0.13, 0.16]; // ojos y antifaz negro
+  }
+  if (cy >= 0.205 && cy < 0.365 && cz >= -0.19 && cz <= 0.135) {
+    if (cy > 0.245 || (cz > -0.11 && cz < 0.06 && Math.abs(cx) > 0.052)) {
+      return [0.11, 0.13, 0.16]; // manto negro en el lomo
+    }
+  }
+  return [0.76, 0.47, 0.21]; // pelaje canela/dorado
+}
+
+function buildColoredGeometryPart(tris, pivotX = 0, pivotY = 0, pivotZ = 0) {
+  const n = tris.length;
+  const positions = new Float32Array(n * 9);
+  const normals = new Float32Array(n * 9);
+  const colors = new Float32Array(n * 9);
+  for (let i = 0; i < n; i++) {
+    const t = tris[i];
+    const base = i * 9;
+    for (let v = 0; v < 3; v++) {
+      const idx = base + v * 3;
+      positions[idx] = t.v[v * 3] - pivotX;
+      positions[idx + 1] = t.v[v * 3 + 1] - pivotY;
+      positions[idx + 2] = t.v[v * 3 + 2] - pivotZ;
+      normals[idx] = t.n[0];
+      normals[idx + 1] = t.n[1];
+      normals[idx + 2] = t.n[2];
+      colors[idx] = t.c[0];
+      colors[idx + 1] = t.c[1];
+      colors[idx + 2] = t.c[2];
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function parseBinarySTL(buffer) {
+  if (!buffer || buffer.byteLength < 84) return null;
+  const view = new DataView(buffer);
+  const triCount = view.getUint32(80, true);
+  if (84 + triCount * 50 !== buffer.byteLength) return null;
+
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  const rawTris = new Array(triCount);
+
+  for (let i = 0; i < triCount; i++) {
+    const off = 84 + i * 50;
+    // Rotacion -PI/2 en X: (x, y, z) -> (x, z, -y)
+    const nx = view.getFloat32(off, true);
+    const ny = view.getFloat32(off + 8, true);
+    const nz = -view.getFloat32(off + 4, true);
+    const verts = new Float32Array(9);
+    for (let v = 0; v < 3; v++) {
+      const vOff = off + 12 + v * 12;
+      const vx = view.getFloat32(vOff, true);
+      const vy = view.getFloat32(vOff + 8, true);
+      const vz = -view.getFloat32(vOff + 4, true);
+      verts[v * 3] = vx;
+      verts[v * 3 + 1] = vy;
+      verts[v * 3 + 2] = vz;
+      if (vx < minX) minX = vx; if (vx > maxX) maxX = vx;
+      if (vy < minY) minY = vy; if (vy > maxY) maxY = vy;
+      if (vz < minZ) minZ = vz; if (vz > maxZ) maxZ = vz;
+    }
+    rawTris[i] = { v: verts, n: [nx, ny, nz] };
+  }
+
+  const cx0 = (minX + maxX) / 2;
+  const cz0 = (minZ + maxZ) / 2;
+  const scale = 0.45 / Math.max(1e-4, maxY - minY);
+
+  const groups = { body: [], fl: [], fr: [], bl: [], br: [], tail: [] };
+  for (let i = 0; i < triCount; i++) {
+    const t = rawTris[i];
+    for (let v = 0; v < 3; v++) {
+      t.v[v * 3] = (t.v[v * 3] - cx0) * scale;
+      t.v[v * 3 + 1] = (t.v[v * 3 + 1] - minY) * scale;
+      t.v[v * 3 + 2] = (t.v[v * 3 + 2] - cz0) * scale;
+    }
+    const cx = (t.v[0] + t.v[3] + t.v[6]) / 3;
+    const cy = (t.v[1] + t.v[4] + t.v[7]) / 3;
+    const cz = (t.v[2] + t.v[5] + t.v[8]) / 3;
+    t.c = colorForDogVoxel(cx, cy, cz);
+
+    if (cy < 0.11 && Math.abs(cx) > 0.024) {
+      if (cz > 0) (cx < 0 ? groups.fl : groups.fr).push(t);
+      else (cx < 0 ? groups.bl : groups.br).push(t);
+    } else if (cy > 0.215 && cz < -0.185) {
+      groups.tail.push(t);
+    } else {
+      groups.body.push(t);
+    }
+  }
+
+  const legPivotY = 0.11;
+  const legEntries = [groups.fl, groups.fr, groups.bl, groups.br]
+    .filter((arr) => arr.length > 0)
+    .map((arr, idx) => {
+      let sx = 0, sz = 0;
+      for (const t of arr) {
+        sx += (t.v[0] + t.v[3] + t.v[6]) / 3;
+        sz += (t.v[2] + t.v[5] + t.v[8]) / 3;
+      }
+      const px = sx / arr.length;
+      const pz = sz / arr.length;
+      return { geo: buildColoredGeometryPart(arr, px, legPivotY, pz), pivot: [px, legPivotY, pz], phaseSign: idx === 0 || idx === 3 ? 1 : -1, isBack: idx >= 2 };
+    });
+
+  const tailPart = groups.tail.length > 0
+    ? { geo: buildColoredGeometryPart(groups.tail, 0, 0.23, -0.185), pivot: [0, 0.23, -0.185] }
+    : null;
+
+  return {
+    bodyGeo: buildColoredGeometryPart(groups.body, 0, 0, 0),
+    legs: legEntries,
+    tail: tailPart,
+  };
+}
+
 export function createGarden3DController(callbacks = {}) {
   let hostContainer = null;
   let canvas3d = null;
@@ -1149,7 +1296,57 @@ export function createGarden3DController(callbacks = {}) {
     scene.add(titaGroup);
     registerInteractive(torso, 'tita');
     registerInteractive(skull, 'tita');
-    titaParts = { torso, headGroup, legs, tailPivot };
+    titaParts = { torso, headGroup, legs, tailPivot, stlMesh: null };
+
+    // Reemplazo asincrono con el modelo STL tricolor articulado de Tita (images/sprites/dog-pixel.stl)
+    fetch('images/sprites/dog-pixel.stl')
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => {
+        if (!buf || !scene || !titaGroup) return;
+        const parsed = parseBinarySTL(buf);
+        if (!parsed) return;
+        const stlMat = trackMat(new T.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.78,
+          metalness: 0.04,
+        }));
+        while (titaGroup.children.length > 0) {
+          titaGroup.remove(titaGroup.children[0]);
+        }
+
+        const rig = new T.Group();
+        trackGeo(parsed.bodyGeo);
+        const bodyMesh = new T.Mesh(parsed.bodyGeo, stlMat);
+        rig.add(bodyMesh);
+        registerInteractive(bodyMesh, 'tita');
+
+        const stlLegs = parsed.legs.map((leg) => {
+          trackGeo(leg.geo);
+          const pivot = new T.Group();
+          pivot.position.set(...leg.pivot);
+          const mesh = new T.Mesh(leg.geo, stlMat);
+          pivot.add(mesh);
+          rig.add(pivot);
+          registerInteractive(mesh, 'tita');
+          return { pivot, phaseSign: leg.phaseSign, isBack: leg.isBack };
+        });
+
+        let stlTail = null;
+        if (parsed.tail) {
+          trackGeo(parsed.tail.geo);
+          stlTail = new T.Group();
+          stlTail.position.set(...parsed.tail.pivot);
+          const tailMesh = new T.Mesh(parsed.tail.geo, stlMat);
+          stlTail.add(tailMesh);
+          rig.add(stlTail);
+        }
+
+        titaGroup.add(rig);
+        titaParts = { stlRig: rig, stlLegs, stlTail };
+      })
+      .catch(() => {
+        // Mantiene el respaldo procedural si falla la lectura local
+      });
 
     // 4. La Mesa de la Nota Romantica (bajo lampara colgante, con cancha y sobre sellado)
     const tableGroup = new T.Group();
@@ -1904,24 +2101,42 @@ export function createGarden3DController(callbacks = {}) {
       turntableArmPivot.rotation.y += (targetArm - turntableArmPivot.rotation.y) * Math.min(1, dt * 6);
     }
 
-    // Animar Tita (patrulla, sentarse a acompanar y salto feliz)
+    // Animar Tita (patrulla con patitas y cola, sentarse a acompanar y salto feliz)
     if (titaGroup && titaParts) {
-      titaGroup.position.set(sim.tita.x, sim.tita.hopOffsetY, sim.tita.z);
-      titaGroup.rotation.y = sim.tita.yaw;
-      titaParts.tailPivot.rotation.y = Math.sin(sim.tita.wagPhase) * 0.55;
       const sitting = sim.tita.pose === 'sit';
-      titaParts.torso.position.y = sitting ? 0.18 : 0.24;
-      titaParts.torso.rotation.x = sitting ? Math.PI / 2 - 0.32 : Math.PI / 2;
-      titaParts.headGroup.position.y = sitting ? 0.33 : 0.34;
-      titaParts.legs.forEach((leg, idx) => {
-        if (sitting && idx >= 2) {
-          leg.rotation.x = 1.1;
-          leg.position.y = 0.05;
-        } else {
-          leg.rotation.x = sitting ? 0 : Math.sin(sim.tita.walkPhase + (idx % 2) * Math.PI) * 0.38;
-          leg.position.y = 0.09;
+      if (titaParts.stlRig) {
+        const walkBob = sitting ? 0 : Math.abs(Math.sin(sim.tita.walkPhase)) * 0.014;
+        titaGroup.position.set(sim.tita.x, sim.tita.hopOffsetY + walkBob, sim.tita.z);
+        titaGroup.rotation.y = sim.tita.yaw;
+        titaParts.stlRig.rotation.x = sitting ? -0.18 : 0;
+        titaParts.stlRig.position.y = sitting ? -0.025 : 0;
+        for (const leg of titaParts.stlLegs) {
+          if (sitting && leg.isBack) {
+            leg.pivot.rotation.x = 0.72;
+          } else {
+            leg.pivot.rotation.x = sitting ? 0 : Math.sin(sim.tita.walkPhase) * 0.44 * leg.phaseSign;
+          }
         }
-      });
+        if (titaParts.stlTail) {
+          titaParts.stlTail.rotation.y = Math.sin(sim.tita.wagPhase) * 0.48;
+        }
+      } else {
+        titaGroup.position.set(sim.tita.x, sim.tita.hopOffsetY, sim.tita.z);
+        titaGroup.rotation.y = sim.tita.yaw;
+        titaParts.tailPivot.rotation.y = Math.sin(sim.tita.wagPhase) * 0.55;
+        titaParts.torso.position.y = sitting ? 0.18 : 0.24;
+        titaParts.torso.rotation.x = sitting ? Math.PI / 2 - 0.32 : Math.PI / 2;
+        titaParts.headGroup.position.y = sitting ? 0.33 : 0.34;
+        titaParts.legs.forEach((leg, idx) => {
+          if (sitting && idx >= 2) {
+            leg.rotation.x = 1.1;
+            leg.position.y = 0.05;
+          } else {
+            leg.rotation.x = sitting ? 0 : Math.sin(sim.tita.walkPhase + (idx % 2) * Math.PI) * 0.38;
+            leg.position.y = 0.09;
+          }
+        });
+      }
     }
 
     // Particulas de polen, luciernagas y chorros de agua/floracion
