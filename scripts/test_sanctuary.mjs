@@ -19,19 +19,25 @@ import {
 import * as music from '../js/ambient-music.js';
 import {
   MAZE_PHASE_STATES,
+  cycleGardenPotStyle,
   getSharedState,
+  markGardenNoteRead,
   markMazeCompleted,
   resetMazeProgress,
   resetSharedStateForTest,
   setActiveScene,
   setAudioState,
   setCaveLighting,
+  setGardenActiveRecord,
+  setGardenSelectedTool,
+  setGardenTimeOfDay,
   setInputMode,
   setMazeProgress,
   setStorageAdapter,
   setSubScene,
   subscribeSharedState,
   toggleCaveOrnament,
+  updateGardenPlot,
   updateZenGarden,
 } from '../js/shared-state.js';
 import {
@@ -57,14 +63,23 @@ import {
   stepCaveSimulation,
 } from '../js/cave-core.js';
 import {
-  ZEN_CONFIG,
-  ZEN_THEMES,
-  createSandGrid,
-  isDedicationReady,
-  placeZenSprout,
-  smoothSandGrid,
-  stampRakeSegment,
-} from '../js/zen-core.js';
+  ANA_LOVE_LETTER,
+  GARDEN_CONFIG,
+  GARDEN_PLOT_SLOTS,
+  GARDEN_RECORDS,
+  GARDEN_SPECIES,
+  GARDEN_TIMES,
+  GARDEN_TIME_PRESETS,
+  applyToolToPlot,
+  createGardenSimulation,
+  createTitaState,
+  findFocusedGardenTarget,
+  getNextTimeOfDay,
+  interactWithTita,
+  resolveCircleGardenCollision,
+  stepGardenSimulation,
+  stepTita,
+} from '../js/garden-core.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -296,7 +311,7 @@ test('index.html and app.js maintain lazy-loading budget and complete window han
   assert.equal(/preload="auto"/.test(html), false, 'Secondary audio must not use preload="auto"');
 
   // app.js no debe importar estaticamente modulos pesados de escena
-  assert.equal(/^import\s+.*from\s+['"]\.\/(tree|hachiware|lakeside|sunset-bridge|sanctuary|maze3d|cave3d|zen-garden)\.js/m.test(appJs), false);
+  assert.equal(/^import\s+.*from\s+['"]\.\/(tree|hachiware|lakeside|sunset-bridge|sanctuary|maze3d|cave3d|zen-garden|garden3d)\.js/m.test(appJs), false);
 
   // Todos los onclick="fn(...)" en index.html deben estar asignados en window dentro de app.js
   const onclickFns = new Set(
@@ -383,7 +398,7 @@ test('all scene modules expose standardized lifecycle hooks (mount/show/dispose)
     assert.match(src, /export\s+(async\s+)?function\s+show\b|export\s+const\s*\{[^}]*\bshow\b/, `${rel} must export show`);
     assert.match(src, /export\s+(async\s+)?function\s+dispose\b|export\s+const\s*\{[^}]*\bdispose\b/, `${rel} must export dispose`);
   }
-  for (const rel of ['js/cave3d.js', 'js/zen-garden.js']) {
+  for (const rel of ['js/cave3d.js', 'js/zen-garden.js', 'js/garden3d.js']) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.match(src, /\bmount\b/, `${rel} must define mount`);
     assert.match(src, /\bupdate\b/, `${rel} must define update`);
@@ -423,27 +438,156 @@ test('cave-core resolves circular boundary & obstacle sliding and detects focuse
   assert.equal(sim.events.some((e) => e.type === 'exitPortal'), true);
 });
 
-test('zen-core stamps sand rake grooves, places themed sprouts, and unlocks emotional dedication', () => {
-  assert.equal(ZEN_THEMES.length, 5);
-  const grid = createSandGrid();
-  assert.equal(grid.length, ZEN_CONFIG.GRID_W * ZEN_CONFIG.GRID_H);
+test('garden-core handles full planting/watering cycle for all 5 species, time presets, collisions, and Tita AI', () => {
+  assert.equal(Object.keys(GARDEN_SPECIES).length, 5);
+  assert.equal(GARDEN_PLOT_SLOTS.length, 12);
+  assert.equal(GARDEN_TIMES.length, 3);
+  assert.equal(GARDEN_RECORDS.length, 6);
+  assert.ok(ANA_LOVE_LETTER.body.includes('comer cancha con un poquito de mantequilla'));
 
-  // Rastrillar en zona libre de arena modifica celdas locales sin tocar el estanque
-  stampRakeSegment(grid, 0.2, 0.5, 0.5, 0.5);
-  const midCell = grid[Math.floor(0.5 * ZEN_CONFIG.GRID_H) * ZEN_CONFIG.GRID_W + Math.floor(0.35 * ZEN_CONFIG.GRID_W)];
-  assert.ok(Math.abs(midCell) > 0.15, 'Rake segment should carve visible sand ridge/trough');
+  // Flujo de cultivo completo para las 5 especies partiendo desde macetas vacias
+  for (const speciesId of Object.keys(GARDEN_SPECIES)) {
+    let plot = { id: 'pot_01', species: null, hasSoil: false, stage: 0, waterCount: 0, potStyle: 'terracotta' };
 
-  smoothSandGrid(grid);
-  const flatCell = grid[Math.floor(0.5 * ZEN_CONFIG.GRID_H) * ZEN_CONFIG.GRID_W + Math.floor(0.35 * ZEN_CONFIG.GRID_W)];
-  assert.equal(flatCell, 0);
+    // Intentar plantar sin tierra devuelve guia sin mutar
+    const earlySeed = applyToolToPlot(plot, `seed:${speciesId}`);
+    assert.equal(earlySeed.changed, false);
+    assert.equal(earlySeed.action, 'hint');
 
-  let state = { sprouts: [], exploredThemes: [], activeTheme: null, dedicationUnlocked: false };
-  state = placeZenSprout(state, 'celeste', 0.25, 0.55);
-  state = placeZenSprout(state, 'queen', 0.45, 0.65);
-  assert.equal(isDedicationReady(state), false);
+    // Agregar tierra
+    const soilRes = applyToolToPlot(plot, 'soil');
+    assert.equal(soilRes.changed, true);
+    assert.equal(soilRes.action, 'soil_added');
+    plot = soilRes.plot;
+    assert.equal(plot.hasSoil, true);
 
-  state = placeZenSprout(state, 'chiikawa', 0.35, 0.4);
-  assert.equal(state.sprouts.length, 3);
-  assert.equal(isDedicationReady(state), true);
-  assert.equal(state.dedicationUnlocked, true);
+    // Plantar semilla -> Etapa 1 (brote)
+    const plantRes = applyToolToPlot(plot, `seed:${speciesId}`);
+    assert.equal(plantRes.changed, true);
+    assert.equal(plantRes.action, 'planted');
+    plot = plantRes.plot;
+    assert.equal(plot.species, speciesId);
+    assert.equal(plot.stage, 1);
+
+    // Primer riego -> Etapa 2 (tallo/capullo)
+    const water1 = applyToolToPlot(plot, 'water');
+    assert.equal(water1.changed, true);
+    assert.equal(water1.action, 'watered');
+    plot = water1.plot;
+    assert.equal(plot.stage, 2);
+
+    // Segundo riego -> Etapa 3 (floracion completa)
+    const water2 = applyToolToPlot(plot, 'water');
+    assert.equal(water2.changed, true);
+    assert.equal(water2.action, 'bloomed');
+    plot = water2.plot;
+    assert.equal(plot.stage, 3);
+  }
+
+  // Cambio de horario y presets
+  assert.equal(getNextTimeOfDay('day'), 'sunset');
+  assert.equal(getNextTimeOfDay('sunset'), 'night');
+  assert.equal(getNextTimeOfDay('night'), 'day');
+  assert.ok(GARDEN_TIME_PRESETS.night.lanternIntensity > GARDEN_TIME_PRESETS.day.lanternIntensity);
+
+  // Colisiones AABB mantienen al jugador dentro del vivero y fuera de mobiliario/muros
+  const westWall = resolveCircleGardenCollision(-10, 0, GARDEN_CONFIG.PLAYER_RADIUS);
+  assert.ok(westWall.x >= -4.15 + GARDEN_CONFIG.PLAYER_RADIUS - 1e-4);
+  const tablePush = resolveCircleGardenCollision(0.2, -3.05, GARDEN_CONFIG.PLAYER_RADIUS);
+  assert.ok(
+    tablePush.x <= -0.75 - GARDEN_CONFIG.PLAYER_RADIUS + 1e-4 ||
+    tablePush.x >= 1.15 + GARDEN_CONFIG.PLAYER_RADIUS - 1e-4 ||
+    tablePush.z <= -3.75 - GARDEN_CONFIG.PLAYER_RADIUS + 1e-4 ||
+    tablePush.z >= -2.35 + GARDEN_CONFIG.PLAYER_RADIUS - 1e-4
+  );
+
+  // IA de Tita: patrulla, se sienta junto a Ana tras 3 s de quietud y salta al tocarla
+  const sim = createGardenSimulation();
+  const tita = createTitaState();
+  assert.equal(tita.pose, 'walk');
+  for (let i = 0; i < 80; i++) {
+    stepTita(tita, 0.05, sim.player, 3.5);
+  }
+  assert.equal(tita.mode, 'companion');
+  assert.equal(tita.pose, 'sit');
+  const petRes = interactWithTita(tita);
+  assert.equal(petRes.hopped, true);
+  assert.equal(petRes.heartBurst, true);
+
+  // Foco y simulacion general
+  sim.player.x = 0.2;
+  sim.player.z = -1.6;
+  sim.player.yaw = 0;
+  stepGardenSimulation(sim, 0.05, {});
+  const focused = findFocusedGardenTarget(sim);
+  assert.equal(focused?.id, 'love_letter');
+});
+
+test('shared-state initializes 12 empty garden3d plots, persists updates, and migrates from legacy zenGarden', () => {
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  setStorageAdapter(mockStorage);
+  resetSharedStateForTest({ clearStorage: true });
+
+  const initial = getSharedState().garden3d;
+  assert.equal(initial.plots.length, 12);
+  assert.equal(initial.plots.every((p) => !p.hasSoil && !p.species && p.stage === 0), true);
+  assert.equal(initial.timeOfDay, 'day');
+  assert.equal(initial.activeRecord, 'magical-ambient');
+  assert.equal(initial.noteRead, false);
+
+  setGardenTimeOfDay('night');
+  setGardenActiveRecord('morat');
+  setGardenSelectedTool('seed:orchid');
+  cycleGardenPotStyle();
+  updateGardenPlot('pot_03', { hasSoil: true, species: 'orchid', stage: 2, waterCount: 1 });
+  markGardenNoteRead();
+
+  resetSharedStateForTest({ clearStorage: false });
+  const reloaded = getSharedState().garden3d;
+  assert.equal(reloaded.timeOfDay, 'night');
+  assert.equal(reloaded.activeRecord, 'morat');
+  assert.equal(reloaded.selectedTool, 'seed:orchid');
+  assert.equal(reloaded.potStyle, 'ceramic');
+  assert.equal(reloaded.noteRead, true);
+  assert.equal(reloaded.plots[2].species, 'orchid');
+  assert.equal(reloaded.plots[2].stage, 2);
+
+  // Migracion limpia desde un estado antiguo con zenGarden sin garden3d
+  mockStorage.setItem('rincon-celeste-state-v1', JSON.stringify({
+    version: 1,
+    mazeCompleted: true,
+    zenGarden: {
+      activeTheme: 'queen',
+      exploredThemes: ['celeste', 'queen'],
+      dedicationUnlocked: true,
+    },
+  }));
+  resetSharedStateForTest({ clearStorage: false });
+  const migrated = getSharedState().garden3d;
+  assert.equal(migrated.activeRecord, 'spread-your-wings');
+  assert.equal(migrated.plots.length, 12);
+  assert.equal(migrated.plots.every((p) => p.stage === 0), true);
+  setStorageAdapter(null);
+});
+
+test('ambient-music vinyl tracks and garden SFX resolve aliases and degrade gracefully in Node', () => {
+  const catalog = music.getVinylCatalog();
+  assert.equal(catalog.length, 6);
+  assert.equal(music.resolveVinylTrack('queen').id, 'spread-your-wings');
+  assert.equal(music.resolveVinylTrack('morat').src, 'music/eclipse-solar.mp3');
+
+  for (const id of ['magical-ambient', 'queen', 'hitorigotsu', 'spread-your-wings', 'under-pressure', 'morat', 'kpop']) {
+    assert.equal(music.playVinylTrack(id), false);
+  }
+  music.playSoilSfx();
+  music.playPlantSeedSfx();
+  music.playWaterSfx();
+  music.playVinylClickSfx();
+  music.playLetterOpenSfx();
+  music.stopVinylTrack(180);
 });

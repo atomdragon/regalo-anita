@@ -545,38 +545,51 @@
     #bridge-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:6/7;max-height:none;object-fit:contain;background:#100b1a;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;touch-action:none;cursor:crosshair;}
     .sanctuary-stage-wrap {position:relative;width:100%;height:100%;flex:1;overflow:hidden;}
     #sanctuary-canvas {position:relative;z-index:1;display:block;width:100%;height:100%;background:#0f172a;touch-action:none;image-rendering:pixelated;}
-    #maze3d-canvas, #cave3d-canvas {position:absolute;inset:0;z-index:3;display:none;width:100%;height:100%;background:#05070e;touch-action:none;}
+    #maze3d-canvas, #cave3d-canvas, #garden3d-canvas {position:absolute;inset:0;z-index:3;display:none;width:100%;height:100%;background:#05070e;touch-action:none;}
     #cave3d-canvas {background:#071529;}
+    #garden3d-canvas {background:#bfe6ff;}
     .cave-reticle {display:none;position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid rgba(186,230,253,0.85);box-shadow:0 0 10px rgba(56,189,248,0.65);pointer-events:none;z-index:8;}
     .cave-reticle.visible {display:block;}
     .cave-focus-pill {position:absolute;left:50%;top:calc(54% + 18px);transform:translateX(-50%);background:rgba(7,21,41,0.86);backdrop-filter:blur(6px);color:#e0f2fe;border:1px solid #7dd3fc;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:bold;opacity:0;pointer-events:none;transition:opacity .18s;z-index:9;white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;}
     .cave-focus-pill.visible {opacity:1;}
     .cave-touch-controls {display:none;position:absolute;bottom:calc(14px + env(safe-area-inset-bottom, 0px));left:calc(14px + env(safe-area-inset-left, 0px));right:calc(14px + env(safe-area-inset-right, 0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:11;}
+    .garden-touch-controls {display:none;position:absolute;bottom:calc(74px + env(safe-area-inset-bottom, 0px));left:calc(14px + env(safe-area-inset-left, 0px));right:calc(14px + env(safe-area-inset-right, 0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:11;}
     .sanctuary-start-subjumps {display:none;gap:8px;flex-wrap:wrap;}
     .sanctuary-start-subjumps.visible {display:flex;}
     .sanctuary-start-subjumps .sanctuary-hud-btn {flex:1 1 150px;min-height:42px;justify-content:center;}
-    .zen-garden-layer {display:none;position:absolute;inset:0;z-index:6;flex-direction:column;background:#dcf2ff;padding-top:54px;}
-    .zen-garden-layer.active {display:flex;}
-    .zen-canvas-wrap {flex:1;min-height:0;position:relative;}
-    #zen-canvas {display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;}
-    .zen-toolbar {display:flex;flex-direction:column;gap:8px;padding:10px 14px calc(10px + env(safe-area-inset-bottom, 0px));background:rgba(234,247,255,0.95);border-top:1px solid #93c5fd;backdrop-filter:blur(8px);z-index:8;}
-    .zen-toolbar-row {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
-    .zen-chip-group {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
-    .zen-chip {background:#fff;color:#244b6b;border:1px solid #93c5fd;border-radius:999px;padding:6px 12px;min-height:38px;font:inherit;font-size:12px;font-weight:bold;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;}
-    .zen-chip.active {background:#38bdf8;color:#fff;border-color:#0284c7;box-shadow:0 4px 12px rgba(56,189,248,0.28);}
-    .zen-chip.explored:not(.active) {background:#e0f2fe;border-color:#38bdf8;}
-    .zen-track-pill {font-size:12px;font-weight:bold;color:#0369a1;background:#fff;border:1px solid #bae6fd;border-radius:999px;padding:6px 12px;}
-    .zen-garden-layer.active ~ #sanctuary-dialogue {bottom:124px;}
+    .garden-time-bar {display:none;align-items:center;gap:4px;background:rgba(15,23,42,0.58);backdrop-filter:blur(8px);border:1px solid rgba(186,230,253,0.4);border-radius:999px;padding:3px;}
+    .garden-time-btn {background:transparent;color:#e0f2fe;border:0;border-radius:999px;padding:5px 10px;min-height:32px;font:inherit;font-size:12px;font-weight:bold;cursor:pointer;transition:background .15s,color .15s;}
+    .garden-time-btn.active {background:#fff;color:#146b9d;}
+    .garden-toolbar {display:none;position:absolute;left:50%;bottom:calc(10px + env(safe-area-inset-bottom, 0px));transform:translateX(-50%);max-width:calc(100vw - 16px);gap:6px;padding:7px 10px;background:rgba(255,255,255,0.92);border:1px solid #93c5fd;border-radius:999px;backdrop-filter:blur(8px);box-shadow:0 10px 26px rgba(15,23,42,0.22);z-index:12;overflow-x:auto;scrollbar-width:none;}
+    .garden-toolbar::-webkit-scrollbar {display:none;}
+    .garden-toolbar.active {display:flex;}
+    .garden-chip {background:#f0f9ff;color:#244b6b;border:1px solid #93c5fd;border-radius:999px;padding:6px 12px;min-height:38px;font:inherit;font-size:12px;font-weight:bold;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex:0 0 auto;transition:all .15s;}
+    .garden-chip.active {background:#0284c7;color:#fff;border-color:#0369a1;box-shadow:0 4px 12px rgba(2,132,199,0.3);}
+    .sanctuary-stage-wrap.garden-active #sanctuary-dialogue {bottom:74px;}
+    .garden-vinyl-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+    .garden-vinyl-card {display:flex;align-items:center;gap:10px;text-align:left;padding:10px 12px;border-radius:16px;border:1px solid #bae6fd;background:#f8fcff;color:#244b6b;font:inherit;cursor:pointer;transition:transform .15s,border-color .15s,background .15s;}
+    .garden-vinyl-card:hover {transform:translateY(-2px);border-color:#38bdf8;}
+    .garden-vinyl-card.active {background:#e0f2fe;border-color:#0284c7;box-shadow:0 6px 16px rgba(2,132,199,0.18);}
+    .garden-vinyl-disc {width:44px;height:44px;border-radius:50%;flex:0 0 auto;background:radial-gradient(circle at center,var(--disc-color,#38bdf8) 0 36%,#111827 38% 100%);border:2px solid #0f172a;display:grid;place-items:center;overflow:hidden;font-size:15px;}
+    .garden-vinyl-disc img {width:100%;height:100%;object-fit:cover;border-radius:50%;}
+    .garden-vinyl-card.active .garden-vinyl-disc {animation:spin-disc 4s linear infinite;}
+    @keyframes spin-disc { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .garden-vinyl-meta strong {display:block;font-size:13px;color:#0f172a;}
+    .garden-vinyl-meta span {display:block;font-size:11px;color:#486d86;}
+    .parchment-card {background:linear-gradient(160deg,#fffdf6 0%,#fef3c7 100%);border:2px solid #d97706;box-shadow:0 24px 60px rgba(15,23,42,0.52);animation:parchment-unfold .35s ease-out;}
+    @keyframes parchment-unfold { from { opacity:0; transform:scale(0.92) translateY(10px); } to { opacity:1; transform:scale(1) translateY(0); } }
+    .parchment-seal {display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ef4444,#991b1b);color:#fef2f2;font-size:24px;box-shadow:0 4px 14px rgba(153,27,27,0.4);flex:0 0 auto;}
+    .parchment-body {background:rgba(255,255,255,0.72);border:1px solid #f59e0b;border-radius:16px;padding:18px;font-family:Georgia,"Times New Roman",serif;font-size:16px;line-height:1.75;color:#451a03;font-style:italic;}
     @media (hover: none) and (pointer: coarse), (max-width: 850px) {
-      .zen-chip {min-height:42px;padding:7px 11px;}
-      .zen-garden-layer {padding-top:48px;}
-      .zen-garden-layer.active ~ #sanctuary-dialogue {bottom:150px;}
+      .garden-chip {min-height:42px;padding:7px 11px;}
+      .sanctuary-stage-wrap.garden-active #sanctuary-dialogue {bottom:150px;}
+      .garden-vinyl-grid {grid-template-columns:1fr;}
     }
     @media (orientation: landscape) and (max-height: 540px) {
-      .zen-garden-layer {padding-top:40px;}
-      .zen-toolbar {padding:6px 10px calc(6px + env(safe-area-inset-bottom, 0px));gap:4px;}
-      .zen-chip {min-height:34px;padding:4px 9px;font-size:11px;}
-      .zen-garden-layer.active ~ #sanctuary-dialogue {bottom:98px;}
+      .garden-toolbar {padding:5px 8px;gap:5px;bottom:6px;}
+      .garden-chip {min-height:34px;padding:4px 9px;font-size:11px;}
+      .garden-touch-controls {bottom:52px;}
+      .sanctuary-stage-wrap.garden-active #sanctuary-dialogue {bottom:96px;}
     }
     #maze3d-vignette {position:absolute;inset:0;z-index:4;display:none;pointer-events:none;background:radial-gradient(circle at center,transparent 34%,rgba(2,6,18,0.88) 100%);transition:opacity .12s linear;}
     #maze3d-static-canvas {position:absolute;inset:0;z-index:5;display:none;width:100%;height:100%;pointer-events:none;image-rendering:pixelated;mix-blend-mode:screen;}
@@ -655,6 +668,7 @@
       .sanctuary-touch[data-visible="true"] {display:flex;}
       .maze-touch-controls[data-visible="true"] {display:flex;}
       .cave-touch-controls[data-visible="true"] {display:flex;}
+      .garden-touch-controls[data-visible="true"] {display:flex;}
       .sanctuary-hud-bottom-right {bottom:calc(74px + env(safe-area-inset-bottom, 0px));}
       .sanctuary-hud-btn {min-height:44px;padding:8px 12px;}
     }
@@ -977,8 +991,11 @@
         <canvas id="sanctuary-canvas" aria-label="Aventura interactiva con Sailor Venus, Mew y Caramelo"></canvas>
         <canvas id="maze3d-canvas" aria-label="Laberinto 3D en primera persona hacia Mew"></canvas>
         <canvas id="cave3d-canvas" aria-label="Invernadero y Cueva de Zafiros en primera persona"></canvas>
+        <canvas id="garden3d-canvas" aria-label="Vivero Acuático 3D de Ana en primera persona"></canvas>
         <div id="cave-reticle" class="cave-reticle" aria-hidden="true"></div>
         <div id="cave-focus-pill" class="cave-focus-pill" role="status"></div>
+        <div id="garden-reticle" class="cave-reticle" aria-hidden="true"></div>
+        <div id="garden-focus-pill" class="cave-focus-pill" role="status"></div>
         <div id="maze3d-vignette" aria-hidden="true"></div>
         <canvas id="maze3d-static-canvas" aria-hidden="true"></canvas>
 
@@ -986,6 +1003,12 @@
           <div class="sanctuary-hud-group">
             <span id="sanctuary-phase-label" class="sanctuary-pill" role="status"></span>
             <span id="cave-progress-pill" class="sanctuary-pill" style="display:none;">💎 0/9 luces despertadas</span>
+            <span id="garden-progress-pill" class="sanctuary-pill" style="display:none;">🌿 0/12 florecidas</span>
+            <div id="garden-time-bar" class="garden-time-bar" role="group" aria-label="Horario del vivero">
+              <button type="button" class="garden-time-btn active" data-garden-time="day" aria-pressed="true" onclick="gardenSetTimeOfDay('day')">☀️ Día</button>
+              <button type="button" class="garden-time-btn" data-garden-time="sunset" aria-pressed="false" onclick="gardenSetTimeOfDay('sunset')">🌅 Atardecer</button>
+              <button type="button" class="garden-time-btn" data-garden-time="night" aria-pressed="false" onclick="gardenSetTimeOfDay('night')">🌙 Noche</button>
+            </div>
             <div id="maze-hud-status" class="maze-status-group">
               <span class="maze-battery-pill" title="Batería de linterna">
                 <span class="maze-battery-track"><span id="maze-battery-fill" class="maze-battery-fill"></span></span>
@@ -998,8 +1021,10 @@
             <button type="button" class="sanctuary-hud-btn skip-gentle" onclick="enterSanctuaryDirect()" id="maze-skip-btn">🌸 Ir al Santuario</button>
             <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryAtmosphere()" id="sanctuary-atmo-btn">☀️ Mañana Celeste</button>
             <button type="button" class="sanctuary-hud-btn" onclick="enterCaveDirect()" id="sanctuary-cave-btn" style="display:none;">💎 Cueva</button>
-            <button type="button" class="sanctuary-hud-btn" onclick="enterZenDirect()" id="sanctuary-zen-btn" style="display:none;">🎋 Jardín Zen</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="enterZenDirect()" id="sanctuary-zen-btn" style="display:none;">🌿 Vivero de Ana</button>
             <button type="button" class="sanctuary-hud-btn" onclick="caveToggleLighting()" id="cave-lighting-btn" style="display:none;">💠 Luz de Cristal</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="gardenOpenVinylModal()" id="garden-vinyl-btn" style="display:none;">💿 Brisa Mágica</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="gardenOpenNoteModal()" id="garden-note-btn" style="display:none;">💌 Carta</button>
             <button type="button" class="sanctuary-hud-btn skip-gentle" onclick="returnToSanctuary()" id="subscene-back-btn" style="display:none;">🌸 Volver al Santuario</button>
           </div>
           <div class="sanctuary-hud-group">
@@ -1064,34 +1089,24 @@
           </div>
         </div>
 
-        <div id="zen-garden-layer" class="zen-garden-layer" aria-label="Jardín Zen Celeste interactivo">
-          <div class="zen-canvas-wrap">
-            <canvas id="zen-canvas" aria-label="Lienzo de arena celeste para rastrillar y colocar brotes"></canvas>
+        <div class="garden-touch-controls" id="garden-touch-controls" data-visible="false" aria-label="Controles táctiles del Vivero Acuático 3D">
+          <div id="garden-joystick" class="maze-joystick" role="application" aria-label="Joystick de movimiento en el vivero">
+            <div id="garden-joystick-knob" class="maze-joystick-knob"></div>
           </div>
-          <div class="zen-toolbar">
-            <div class="zen-toolbar-row">
-              <div class="zen-chip-group" role="group" aria-label="Herramientas del jardín">
-                <button type="button" class="zen-chip active" data-zen-tool="rake" aria-pressed="true" onclick="zenSelectTool('rake')">〰 Rastrillar</button>
-                <button type="button" class="zen-chip" data-zen-tool="sprout" aria-pressed="false" onclick="zenSelectTool('sprout')">🌱 Colocar brote</button>
-                <button type="button" class="zen-chip" onclick="zenClearSand()">✨ Alisar arena</button>
-              </div>
-              <div class="zen-chip-group">
-                <span id="zen-track-label" class="zen-track-pill">💎 Celeste</span>
-                <button type="button" class="zen-chip" id="zen-queen-alt-btn" style="display:none;" onclick="zenNextQueenTrack()">💿 Spread Your Wings</button>
-                <button type="button" class="zen-chip" id="zen-audio-btn" onclick="zenToggleAudio()">⏸ Música</button>
-                <button type="button" class="zen-chip active" id="zen-dedication-btn" style="display:none;" onclick="zenOpenDedication()">💌 Dedicatoria</button>
-              </div>
-            </div>
-            <div class="zen-toolbar-row">
-              <div class="zen-chip-group" role="group" aria-label="Gustos e islas temáticas">
-                <button type="button" class="zen-chip active" data-zen-theme="celeste" aria-pressed="true" onclick="zenSelectTheme('celeste')">💎 Celeste</button>
-                <button type="button" class="zen-chip" data-zen-theme="chiikawa" aria-pressed="false" onclick="zenSelectTheme('chiikawa')">🐱 Chiikawa</button>
-                <button type="button" class="zen-chip" data-zen-theme="queen" aria-pressed="false" onclick="zenSelectTheme('queen')">👑 Queen</button>
-                <button type="button" class="zen-chip" data-zen-theme="morat" aria-pressed="false" onclick="zenSelectTheme('morat')">🎸 Morat</button>
-                <button type="button" class="zen-chip" data-zen-theme="kpop" aria-pressed="false" onclick="zenSelectTheme('kpop')">🪩 K-pop</button>
-              </div>
-            </div>
+          <div class="maze-touch-actions">
+            <button type="button" class="maze-touch-btn primary" id="garden-touch-interact" onclick="gardenInspect()">✨ Usar / Tocar</button>
+            <button type="button" class="maze-touch-btn" onclick="returnToSanctuary()">🌸 Salir</button>
           </div>
+        </div>
+
+        <div id="garden-toolbar" class="garden-toolbar" role="toolbar" aria-label="Insumos y semillas del vivero">
+          <button type="button" class="garden-chip" data-garden-tool="soil" aria-pressed="false" onclick="gardenSelectTool('soil')">🪴 Tierra</button>
+          <button type="button" class="garden-chip" data-garden-tool="water" aria-pressed="false" onclick="gardenSelectTool('water')">🚿 Regadera</button>
+          <button type="button" class="garden-chip" data-garden-tool="seed:rose" aria-pressed="false" onclick="gardenSelectTool('seed:rose')">🌹 Rosa</button>
+          <button type="button" class="garden-chip" data-garden-tool="seed:tulip" aria-pressed="false" onclick="gardenSelectTool('seed:tulip')">🌷 Tulipán</button>
+          <button type="button" class="garden-chip" data-garden-tool="seed:sunflower" aria-pressed="false" onclick="gardenSelectTool('seed:sunflower')">🌻 Girasol</button>
+          <button type="button" class="garden-chip" data-garden-tool="seed:orchid" aria-pressed="false" onclick="gardenSelectTool('seed:orchid')">🪷 Orquídea</button>
+          <button type="button" class="garden-chip" data-garden-tool="seed:cactus" aria-pressed="false" onclick="gardenSelectTool('seed:cactus')">🌵 Cactus</button>
         </div>
 
         <div id="sanctuary-start-overlay" class="sanctuary-start-overlay" role="dialog" aria-modal="true" aria-labelledby="sanctuary-start-title">
@@ -1137,7 +1152,7 @@
             </div>
             <div id="sanctuary-start-subjumps" class="sanctuary-start-subjumps">
               <button type="button" class="sanctuary-hud-btn" onclick="enterCaveDirect()">💎 Ir a la Cueva de Zafiros</button>
-              <button type="button" class="sanctuary-hud-btn" onclick="enterZenDirect()">🎋 Ir al Jardín Zen</button>
+              <button type="button" class="sanctuary-hud-btn" onclick="enterZenDirect()">🌿 Ir al Vivero de Ana</button>
             </div>
           </div>
         </div>
@@ -1162,21 +1177,64 @@
           </div>
         </div>
 
-        <div id="zen-dedication-modal" class="mateo-card-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="zen-dedication-title">
+        <div id="garden-vinyl-modal" class="mateo-card-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="garden-vinyl-title">
           <div class="mateo-card">
-            <button type="button" class="mateo-card-close" onclick="zenCloseDedication()" aria-label="Cerrar dedicatoria">✕</button>
+            <button type="button" class="mateo-card-close" onclick="gardenCloseVinylModal()" aria-label="Cerrar selector de vinilos">✕</button>
             <div class="mateo-card-header">
-              <img src="images/hachiware-flores.jpeg" alt="Hachiware con flores celestes" width="72" height="86" />
+              <div class="garden-vinyl-disc" style="--disc-color:#38bdf8;">💿</div>
               <div>
-                <span class="mateo-card-badge">💌 Para ti, Anita · Rincón Celeste</span>
-                <h3 id="zen-dedication-title">Un jardincito hecho con tus cosas favoritas</h3>
+                <span class="mateo-card-badge">🎵 Tocadiscos del Vivero</span>
+                <h3 id="garden-vinyl-title">Elige un disco para Ana</h3>
               </div>
             </div>
-            <div class="mateo-card-body">
-              <p>«Entre flores celestes, zafiros tranquilos, las notas de Queen, las melodías de Morat y K-pop, y la ternura de Hachiware y Chiikawa, este rincón guarda un deseo sencillo: que nunca te falte un lugar sereno donde sonreír. Mew, Caramelo, Cielo, Mateo, Luffy y yo siempre vamos a cuidar tu espacio celeste.»</p>
+            <div class="garden-vinyl-grid" role="group" aria-label="Colección de vinilos">
+              <button type="button" class="garden-vinyl-card" data-garden-record="magical-ambient" aria-pressed="false" onclick="gardenSelectRecord('magical-ambient')">
+                <span class="garden-vinyl-disc" style="--disc-color:#38bdf8;">✨</span>
+                <span class="garden-vinyl-meta"><strong>Brisa Mágica</strong><span>Celesta &amp; Arpa Ambiental</span></span>
+              </button>
+              <button type="button" class="garden-vinyl-card" data-garden-record="hitorigotsu" aria-pressed="false" onclick="gardenSelectRecord('hitorigotsu')">
+                <span class="garden-vinyl-disc" style="--disc-color:#7dd3fc;"><img src="images/hachiware-flores.jpeg" alt="" /></span>
+                <span class="garden-vinyl-meta"><strong>Hitorigotsu</strong><span>Chiikawa &amp; Hachiware</span></span>
+              </button>
+              <button type="button" class="garden-vinyl-card" data-garden-record="spread-your-wings" aria-pressed="false" onclick="gardenSelectRecord('spread-your-wings')">
+                <span class="garden-vinyl-disc" style="--disc-color:#fbbf24;"><img src="images/sprites/queen_vinyl.png" alt="" /></span>
+                <span class="garden-vinyl-meta"><strong>Spread Your Wings</strong><span>Queen</span></span>
+              </button>
+              <button type="button" class="garden-vinyl-card" data-garden-record="under-pressure" aria-pressed="false" onclick="gardenSelectRecord('under-pressure')">
+                <span class="garden-vinyl-disc" style="--disc-color:#f59e0b;"><img src="images/sprites/queen_vinyl.png" alt="" /></span>
+                <span class="garden-vinyl-meta"><strong>Under Pressure</strong><span>Queen &amp; David Bowie</span></span>
+              </button>
+              <button type="button" class="garden-vinyl-card" data-garden-record="morat" aria-pressed="false" onclick="gardenSelectRecord('morat')">
+                <span class="garden-vinyl-disc" style="--disc-color:#fb923c;">🌑</span>
+                <span class="garden-vinyl-meta"><strong>Eclipse Solar</strong><span>Morat</span></span>
+              </button>
+              <button type="button" class="garden-vinyl-card" data-garden-record="kpop" aria-pressed="false" onclick="gardenSelectRecord('kpop')">
+                <span class="garden-vinyl-disc" style="--disc-color:#f472b6;">🪩</span>
+                <span class="garden-vinyl-meta"><strong>Destellos Pastel</strong><span>K-pop</span></span>
+              </button>
             </div>
             <div class="mateo-card-actions">
-              <button type="button" class="sanctuary-start-btn" onclick="zenCloseDedication()">💎 Seguir disfrutando el jardín</button>
+              <button type="button" class="sanctuary-hud-btn" onclick="gardenToggleAudio()">⏯ Pausar / Reanudar</button>
+              <button type="button" class="sanctuary-start-btn" onclick="gardenCloseVinylModal()">🌿 Seguir en el vivero</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="garden-note-modal" class="mateo-card-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="garden-note-title">
+          <div class="mateo-card parchment-card">
+            <button type="button" class="mateo-card-close" onclick="gardenCloseNoteModal()" aria-label="Cerrar carta">✕</button>
+            <div class="mateo-card-header">
+              <div class="parchment-seal" aria-hidden="true">♥</div>
+              <div>
+                <span class="mateo-card-badge">💌 Sobre Lacrado · Vivero de Ana</span>
+                <h3 id="garden-note-title">Para la hermosa y bella Ana</h3>
+              </div>
+            </div>
+            <div class="parchment-body">
+              <p id="garden-note-body">Hermosa y bella Ana, te quiero. Quiero ser tu caballero, quiero cuidarte y quiero abrazarte. Déjame admirarte porque tú eres todo un arte, déjame sentarme y tomarte de la mano para no separarme, déjame oírte cantar para así ser tu mayor fan. Eres aquello que ilumina mis días, aquello que sueño todos los días. Ojala estar a tu costado y tomarte de la mano, ojala hacerte cosquillas, o comer cancha con un poquito de mantequilla.</p>
+            </div>
+            <div class="mateo-card-actions">
+              <button type="button" class="sanctuary-start-btn" onclick="gardenCloseNoteModal()">🌿 Guardar carta y seguir cuidando mis flores</button>
               <button type="button" class="sanctuary-hud-btn" onclick="returnToSanctuary()">🌸 Volver al Santuario</button>
             </div>
           </div>

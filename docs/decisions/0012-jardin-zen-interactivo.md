@@ -1,7 +1,9 @@
 # 0012 — Jardín Zen interactivo celeste y cierre emocional
 
-**Estado:** Aceptada
-**Afecta:** js/zen-core.js, js/zen-garden.js, js/sanctuary.js, js/ambient-music.js, scripts/build_sprites.py, scripts/build_sanctuary_audio.py, index.html
+> ⚠️ **REEMPLAZADA.** Esta decisión fue sustituida por [ADR-0013](0013-vivero-3d-ana.md). No aplicar este diseño al código actual; consultar `0013` para el enfoque vigente. Este documento se conserva únicamente como referencia histórica.
+
+**Estado:** Reemplazada por 0013
+**Afecta (histórico):** js/zen-core.js, js/zen-garden.js, js/sanctuary.js, js/ambient-music.js, scripts/build_sprites.py, scripts/build_sanctuary_audio.py, index.html
 
 ## Contexto
 Como complemento calmo dentro del Santuario, se busca un Jardín Zen interactivo y responsivo donde rastrillar arena celeste con el dedo o cursor y despertar brotes temáticos inspirados en sus gustos (**Celeste**, **Chiikawa / Hachiware**, **Queen**, **Morat** y **K-pop**), integrando las imágenes aportadas (`dream-8bit-forlorn.gif` e `images.jpeg`) sin inflar el peso de carga inicial.

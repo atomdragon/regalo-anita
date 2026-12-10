@@ -43,7 +43,7 @@ const DOGHOUSE_CIELO = { x: 1235, y: 770 }; // nueva casita celeste de Cielo en 
 export const DOGHOUSE_MATEO = { x: 310, y: 905 }; // refugio tranquilo de Mateo en el rincon suroeste
 export const MATEO_BUSH = { x: 404, y: 912 }; // arbusto con flor celeste junto a la casita de Mateo
 export const CAVE_PORTAL = { x: 735, y: 215 }; // arco hacia el Invernadero / Cueva de Zafiros
-export const ZEN_PORTAL = { x: 645, y: 905 }; // arco torii hacia el Jardin Zen
+export const ZEN_PORTAL = { x: 645, y: 905 }; // arco hacia el Vivero Acuatico 3D de Ana
 
 export const MATEO_TRUST = {
   CURIOUS_THRESHOLD: 35,
@@ -2434,7 +2434,7 @@ function drawZenPortal(atmo) {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
   ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('🎋 Jardín Zen', 0, -72);
+  ctx.fillText('🌿 Vivero de Ana', 0, -72);
   ctx.textAlign = 'left';
   ctx.restore();
 }
@@ -2659,6 +2659,14 @@ function updateHud() {
   const caveProgressPill = document.getElementById('cave-progress-pill');
   const caveReticle = document.getElementById('cave-reticle');
   const caveTouchEl = document.getElementById('cave-touch-controls');
+  const gardenTimeBar = document.getElementById('garden-time-bar');
+  const gardenProgressPill = document.getElementById('garden-progress-pill');
+  const gardenVinylBtn = document.getElementById('garden-vinyl-btn');
+  const gardenNoteBtn = document.getElementById('garden-note-btn');
+  const gardenReticle = document.getElementById('garden-reticle');
+  const gardenToolbar = document.getElementById('garden-toolbar');
+  const gardenTouchEl = document.getElementById('garden-touch-controls');
+  const stageWrap = document.querySelector('.sanctuary-stage-wrap');
   const backBtn = document.getElementById('subscene-back-btn');
   const subjumps = document.getElementById('sanctuary-start-subjumps');
   const unlockedBanner = document.getElementById('sanctuary-unlocked-banner');
@@ -2671,7 +2679,7 @@ function updateHud() {
       phase === 'cave'
         ? '💎 Invernadero · Cueva de Zafiros'
         : phase === 'zen'
-          ? '🎋 Jardín Zen Celeste'
+          ? '🌿 Vivero Acuático 3D · Ana'
           : phase === 'sanctuary'
             ? '🌸 Santuario Celeste · Mew & Caramelo'
             : phase === 'transition'
@@ -2690,6 +2698,13 @@ function updateHud() {
   if (caveLightingBtn) caveLightingBtn.style.display = phase === 'cave' ? 'inline-flex' : 'none';
   if (caveProgressPill) caveProgressPill.style.display = phase === 'cave' ? 'inline-flex' : 'none';
   if (caveReticle) caveReticle.classList.toggle('visible', phase === 'cave');
+  if (gardenTimeBar) gardenTimeBar.style.display = phase === 'zen' ? 'inline-flex' : 'none';
+  if (gardenProgressPill) gardenProgressPill.style.display = phase === 'zen' ? 'inline-flex' : 'none';
+  if (gardenVinylBtn) gardenVinylBtn.style.display = phase === 'zen' ? 'inline-flex' : 'none';
+  if (gardenNoteBtn) gardenNoteBtn.style.display = phase === 'zen' ? 'inline-flex' : 'none';
+  if (gardenReticle) gardenReticle.classList.toggle('visible', phase === 'zen');
+  if (gardenToolbar) gardenToolbar.classList.toggle('active', phase === 'zen');
+  if (stageWrap) stageWrap.classList.toggle('garden-active', phase === 'zen');
   if (backBtn) backBtn.style.display = phase === 'cave' || phase === 'zen' ? 'inline-flex' : 'none';
   if (restBtn) {
     restBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
@@ -2699,6 +2714,7 @@ function updateHud() {
   if (sanctuaryTouchEl) sanctuaryTouchEl.dataset.visible = phase === 'sanctuary' ? 'true' : 'false';
   if (mazeTouchEl) mazeTouchEl.dataset.visible = phase === 'maze' && started && !controlsModalOpen ? 'true' : 'false';
   if (caveTouchEl) caveTouchEl.dataset.visible = phase === 'cave' && started && !controlsModalOpen ? 'true' : 'false';
+  if (gardenTouchEl) gardenTouchEl.dataset.visible = phase === 'zen' && started && !controlsModalOpen ? 'true' : 'false';
   if (subjumps) subjumps.classList.toggle('visible', Boolean(shared.mazeCompleted));
   if (directBtn) {
     directBtn.style.display = 'inline-flex';
@@ -2782,7 +2798,7 @@ export function mount() {
           enterZenDirect();
         } else {
           moveTarget = { x: ZEN_PORTAL.x, y: ZEN_PORTAL.y + 8 };
-          showDialogue('Sailor Venus', 'Voy caminando hacia el Jardín Zen...', 2.4);
+          showDialogue('Sailor Venus', 'Voy caminando hacia el Vivero Acuático de Ana...', 2.4);
         }
         return;
       }
@@ -2893,7 +2909,8 @@ export function mount() {
       if (started) {
         if (phase === 'maze') music.startMazeTension();
         else if (phase === 'cave') music.startCaveMusic();
-        else if (phase !== 'zen') music.start();
+        else if (phase === 'zen') music.playVinylTrack(getSharedState().garden3d.activeRecord);
+        else music.start();
       }
     }
   }, { signal });
@@ -3175,12 +3192,22 @@ export function caveToggleLighting() {
 }
 
 export function zenSelectTool(tool) { return zenGarden?.selectTool?.(tool); }
-export function zenSelectTheme(theme) { return zenGarden?.selectTheme?.(theme); }
-export function zenClearSand() { return zenGarden?.clearSand?.(); }
+export function zenSelectTheme(theme) { return zenGarden?.selectRecord?.(theme); }
+export function zenClearSand() { return null; }
 export function zenToggleAudio() { return zenGarden?.toggleAudio?.(); }
-export function zenNextQueenTrack() { return zenGarden?.nextQueenTrack?.(); }
-export function zenOpenDedication() { return zenGarden?.openDedication?.(); }
-export function zenCloseDedication() { return zenGarden?.closeDedication?.(); }
+export function zenNextQueenTrack() { return zenGarden?.selectRecord?.('under-pressure'); }
+export function zenOpenDedication() { return zenGarden?.openNoteModal?.(); }
+export function zenCloseDedication() { return zenGarden?.closeNoteModal?.(); }
+
+export function gardenSetTimeOfDay(mode) { return zenGarden?.setTimeOfDay?.(mode); }
+export function gardenSelectTool(tool) { return zenGarden?.selectTool?.(tool); }
+export function gardenSelectRecord(recordId) { return zenGarden?.selectRecord?.(recordId); }
+export function gardenToggleAudio() { return zenGarden?.toggleAudio?.(); }
+export function gardenOpenVinylModal() { return zenGarden?.openVinylModal?.(); }
+export function gardenCloseVinylModal() { return zenGarden?.closeVinylModal?.(); }
+export function gardenOpenNoteModal() { return zenGarden?.openNoteModal?.(); }
+export function gardenCloseNoteModal() { return zenGarden?.closeNoteModal?.(); }
+export function gardenInspect() { return zenGarden?.inspectFocused?.(); }
 
 export function toggleControlsOverlay() {
   if (!started) return;
@@ -3227,7 +3254,7 @@ export function capture() {
   a.download = phase === 'cave'
     ? 'cueva-zafiros.png'
     : phase === 'zen'
-      ? 'jardin-zen-celeste.png'
+      ? 'vivero-acuatico-ana.png'
       : phase === 'sanctuary'
         ? 'santuario-celeste.png'
         : 'laberinto-de-mew.png';

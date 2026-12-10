@@ -1,51 +1,103 @@
 // Sintetizador offline de musica ambiental + mezcla .mp3 normalizada con ducking (Web Audio API)
-// See: docs/decisions/0008-estado-global-y-audio-mp3.md & 0011-cueva-zafiros-primera-persona.md
+// See: docs/decisions/0008-estado-global-y-audio-mp3.md, 0011-cueva-zafiros-primera-persona.md & 0013-vivero-3d-ana.md
 import { setAudioState } from './shared-state.js?v=20261207-1';
 
 const NOTE_HZ = {
   C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94,
   C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, A4: 440.00, B4: 493.88,
   C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, A5: 880.00, B5: 987.77,
-  C6: 1046.50, E6: 1318.51, G6: 1567.98,
+  C6: 1046.50, D6: 1174.66, E6: 1318.51, G6: 1567.98,
 };
 
-export const ZEN_TRACKS = Object.freeze({
-  celeste: {
-    id: 'celeste',
-    label: '💎 Brisa Celeste (Piano sereno)',
+export const VINYL_TRACKS = Object.freeze({
+  'magical-ambient': {
+    id: 'magical-ambient',
+    label: '✨ Brisa Mágica del Vivero',
+    shortLabel: 'Brisa Mágica',
+    artist: 'Celesta & Arpa Ambiental',
+    color: '#38bdf8',
+    accent: '#bae6fd',
     src: null,
+    art: null,
     trim: 1.0,
   },
-  chiikawa: {
-    id: 'chiikawa',
+  hitorigotsu: {
+    id: 'hitorigotsu',
     label: '🐱 Hitorigotsu · Chiikawa & Hachiware',
+    shortLabel: 'Hitorigotsu',
+    artist: 'Chiikawa & Hachiware',
+    color: '#7dd3fc',
+    accent: '#e0f2fe',
     src: 'music/hitorigotsu.mp3',
+    art: 'images/hachiware-flores.jpeg',
     trim: 0.72,
   },
-  'queen-wings': {
-    id: 'queen-wings',
+  'spread-your-wings': {
+    id: 'spread-your-wings',
     label: '👑 Spread Your Wings · Queen',
+    shortLabel: 'Spread Your Wings',
+    artist: 'Queen',
+    color: '#fbbf24',
+    accent: '#fef08a',
     src: 'music/spread-your-wings.mp3',
+    art: 'images/sprites/queen_vinyl.png',
     trim: 0.56,
   },
-  'queen-pressure': {
-    id: 'queen-pressure',
-    label: '👑 Under Pressure · Queen & Bowie',
+  'under-pressure': {
+    id: 'under-pressure',
+    label: '⚡ Under Pressure · Queen & Bowie',
+    shortLabel: 'Under Pressure',
+    artist: 'Queen & David Bowie',
+    color: '#f59e0b',
+    accent: '#fde68a',
     src: 'music/under-pressure.mp3',
+    art: 'images/sprites/queen_vinyl.png',
     trim: 0.50,
   },
   morat: {
     id: 'morat',
-    label: '🎸 Melodía Acústica · Morat',
-    src: 'music/morat-motif.mp3',
-    trim: 0.74,
+    label: '🌑 Eclipse Solar · Morat',
+    shortLabel: 'Eclipse Solar',
+    artist: 'Morat',
+    color: '#fb923c',
+    accent: '#fed7aa',
+    src: 'music/eclipse-solar.mp3',
+    art: null,
+    trim: 0.56,
   },
   kpop: {
     id: 'kpop',
     label: '🪩 Destellos Pastel · K-pop',
+    shortLabel: 'Destellos K-pop',
+    artist: 'K-pop',
+    color: '#f472b6',
+    accent: '#fbcfe8',
     src: 'music/kpop-motif.mp3',
+    art: null,
     trim: 0.74,
   },
+});
+
+export const VINYL_TRACK_ALIASES = Object.freeze({
+  queen: 'spread-your-wings',
+  celeste: 'magical-ambient',
+  chiikawa: 'hitorigotsu',
+  'queen-wings': 'spread-your-wings',
+  'queen-pressure': 'under-pressure',
+});
+
+export function resolveVinylTrack(trackId = 'magical-ambient') {
+  const canonical = VINYL_TRACK_ALIASES[trackId] || trackId;
+  return VINYL_TRACKS[canonical] || VINYL_TRACKS['magical-ambient'];
+}
+
+export const ZEN_TRACKS = Object.freeze({
+  celeste: { ...VINYL_TRACKS['magical-ambient'], id: 'celeste' },
+  chiikawa: { ...VINYL_TRACKS.hitorigotsu, id: 'chiikawa' },
+  'queen-wings': { ...VINYL_TRACKS['spread-your-wings'], id: 'queen-wings' },
+  'queen-pressure': { ...VINYL_TRACKS['under-pressure'], id: 'queen-pressure' },
+  morat: { ...VINYL_TRACKS.morat },
+  kpop: { ...VINYL_TRACKS.kpop },
 });
 
 // Progresiones suaves
@@ -73,6 +125,15 @@ const CAVE_CHORDS = [
 ];
 const CAVE_MELODY = ['E5', 'G5', 'A5', 'G5', 'E5', 'D5', 'B4', 'A4'];
 
+// Escala lidia y pentatonica calida para el sintetizador magico del Vivero Acuatico
+const GARDEN_CHORDS = [
+  ['F3', 'C4', 'G4', 'A4', 'E5'],
+  ['G3', 'D4', 'A4', 'B4', 'Fs5'],
+  ['C3', 'G3', 'D4', 'E4', 'B4'],
+  ['A3', 'E4', 'B4', 'C5', 'G5'],
+];
+const GARDEN_CELESTA = ['E5', 'G5', 'A5', 'B5', 'D6', 'B5', 'A5', 'Fs5'];
+
 let ctx = null;
 let masterGain = null;
 let limiterNode = null;
@@ -95,7 +156,7 @@ let activeThemeKey = null;
 let playing = false;
 let muted = false;
 let sfxEnabled = true;
-let moodSetting = 'auto'; // 'auto' | 'maze' | 'sanctuary' | 'cave' | 'zen'
+let moodSetting = 'auto'; // 'auto' | 'maze' | 'sanctuary' | 'cave' | 'zen' | 'garden'
 let scenePhase = 'maze';
 let stepCount = 0;
 let listeners = [];
@@ -333,6 +394,7 @@ function playTone(freq, {
   detune = 0,
   when = 0,
   isSfx = false,
+  celestaOvertones = false,
 } = {}) {
   if (!ctx || !musicBus) return;
   const t = when || ctx.currentTime;
@@ -352,6 +414,21 @@ function playTone(freq, {
 
   osc.start(t);
   osc.stop(t + duration + 0.05);
+
+  if (celestaOvertones) {
+    const chime = ctx.createOscillator();
+    const cg = ctx.createGain();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(freq * 2, t);
+    cg.gain.setValueAtTime(0.0001, t);
+    cg.gain.linearRampToValueAtTime(gain * 0.28, t + 0.012);
+    cg.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(duration * 0.55, 0.9));
+    chime.connect(cg);
+    cg.connect(isSfx ? limiterNode : musicBus);
+    if (sendEcho && echoSend) cg.connect(echoSend);
+    chime.start(t);
+    chime.stop(t + duration + 0.05);
+  }
 }
 
 function stopTensionSourceImmediate() {
@@ -427,11 +504,15 @@ function restartCaveSource() {
   caveBus.gain.linearRampToValueAtTime(0.62, ctx.currentTime + 0.85);
 }
 
+function isProceduralTheme(key) {
+  return !key || key === 'celeste' || key === 'magical-ambient';
+}
+
 function scheduleBeat() {
   if (!playing || !ctx) return;
   const mood = activeMood();
-  // En laberinto FNAF o cuando corre la pista .mp3 de Cueva/Zen, silenciar arpegio procedural
-  if ((mood === 'maze' && tensionActive) || (caveActive && caveLoopSrc) || (activeThemeKey && activeThemeKey !== 'celeste')) {
+  // En laberinto FNAF o cuando corre pista .mp3 de Cueva/Vivero, silenciar arpegio procedural
+  if ((mood === 'maze' && tensionActive) || (caveActive && caveLoopSrc) || (activeThemeKey && !isProceduralTheme(activeThemeKey))) {
     if (breezeGain) {
       breezeGain.gain.setTargetAtTime(caveActive ? 0.12 : 0, ctx.currentTime, 0.28);
     }
@@ -439,16 +520,17 @@ function scheduleBeat() {
     return;
   }
 
+  const isGarden = mood === 'garden' || mood === 'zen';
   const isCave = mood === 'cave';
-  const isSanctuary = mood === 'sanctuary' || mood === 'zen';
-  const chords = isCave ? CAVE_CHORDS : isSanctuary ? SANCTUARY_CHORDS : MAZE_CHORDS;
-  const melody = isCave ? CAVE_MELODY : isSanctuary ? SANCTUARY_MELODY : MAZE_MELODY;
+  const isSanctuary = mood === 'sanctuary';
+  const chords = isGarden ? GARDEN_CHORDS : isCave ? CAVE_CHORDS : isSanctuary ? SANCTUARY_CHORDS : MAZE_CHORDS;
+  const melody = isGarden ? GARDEN_CELESTA : isCave ? CAVE_MELODY : isSanctuary ? SANCTUARY_MELODY : MAZE_MELODY;
   const barStep = stepCount % 8;
   const chordIdx = Math.floor(stepCount / 8) % chords.length;
   const chord = chords[chordIdx];
 
   if (breezeGain) {
-    const targetBreeze = muted ? 0 : isCave ? 0.18 : isSanctuary ? 0.30 : 0.14;
+    const targetBreeze = muted ? 0 : isGarden ? 0.22 : isCave ? 0.18 : isSanctuary ? 0.30 : 0.14;
     breezeGain.gain.setTargetAtTime(targetBreeze, ctx.currentTime, 0.8);
   }
 
@@ -457,40 +539,43 @@ function scheduleBeat() {
       const hz = NOTE_HZ[n];
       if (!hz) return;
       playTone(hz, {
-        type: 'triangle',
-        duration: 4.4,
-        gain: idx === 0 ? 0.08 : 0.045,
-        attack: 0.45,
-        sendEcho: false,
-        detune: idx % 2 === 0 ? -3 : 3,
+        type: isGarden ? 'sine' : 'triangle',
+        duration: isGarden ? 4.8 : 4.4,
+        gain: idx === 0 ? (isGarden ? 0.068 : 0.08) : (isGarden ? 0.036 : 0.045),
+        attack: isGarden ? 0.65 : 0.45,
+        sendEcho: isGarden,
+        detune: idx % 2 === 0 ? -4 : 4,
       });
     });
   }
 
-  if (barStep % 2 === 0) {
-    const arpNote = chord[(barStep / 2) % chord.length];
+  if (isGarden || barStep % 2 === 0) {
+    const arpIdx = isGarden ? (barStep % chord.length) : ((barStep / 2) % chord.length);
+    const arpNote = chord[arpIdx];
     const hz = NOTE_HZ[arpNote];
     if (hz) {
-      playTone(hz * (isSanctuary || isCave ? 1 : 2), {
-        type: isSanctuary || isCave ? 'sine' : 'triangle',
-        duration: isSanctuary || isCave ? 2.1 : 1.35,
-        gain: isSanctuary || isCave ? 0.072 : 0.05,
-        attack: 0.025,
+      playTone(hz * (isGarden || isSanctuary || isCave ? 1 : 2), {
+        type: isGarden || isSanctuary || isCave ? 'sine' : 'triangle',
+        duration: isGarden ? 2.4 : isSanctuary || isCave ? 2.1 : 1.35,
+        gain: isGarden ? 0.056 : isSanctuary || isCave ? 0.072 : 0.05,
+        attack: isGarden ? 0.014 : 0.025,
         sendEcho: true,
+        celestaOvertones: isGarden,
       });
     }
   }
 
-  if (barStep === 1 || barStep === 3 || ((isSanctuary || isCave) && barStep === 6) || Math.random() < 0.35) {
+  if (barStep === 1 || barStep === 3 || ((isGarden || isSanctuary || isCave) && barStep === 6) || Math.random() < 0.35) {
     const pick = melody[(stepCount * 3 + Math.floor(Math.random() * 3)) % melody.length];
     const hz = NOTE_HZ[pick];
     if (hz) {
       playTone(hz, {
         type: 'sine',
-        duration: isSanctuary || isCave ? 2.2 : 1.4,
-        gain: isSanctuary || isCave ? 0.065 : 0.048,
-        attack: 0.03,
+        duration: isGarden ? 2.6 : isSanctuary || isCave ? 2.2 : 1.4,
+        gain: isGarden ? 0.054 : isSanctuary || isCave ? 0.065 : 0.048,
+        attack: isGarden ? 0.012 : 0.03,
         sendEcho: true,
+        celestaOvertones: isGarden,
       });
     }
   }
@@ -502,7 +587,7 @@ function startScheduler() {
   if (timerId) clearInterval(timerId);
   scheduleBeat();
   const mood = activeMood();
-  const intervalMs = mood === 'sanctuary' || mood === 'cave' || mood === 'zen' ? 540 : 480;
+  const intervalMs = mood === 'garden' ? 490 : mood === 'sanctuary' || mood === 'cave' || mood === 'zen' ? 540 : 480;
   timerId = setInterval(scheduleBeat, intervalMs);
 }
 
@@ -527,7 +612,7 @@ export function start() {
     const suppressProcedural =
       (mood === 'maze' && tensionActive) ||
       (caveActive && Boolean(audioBuffers.cave)) ||
-      (activeThemeKey && activeThemeKey !== 'celeste');
+      (activeThemeKey && !isProceduralTheme(activeThemeKey));
     const targetMusic = suppressProcedural ? 0.0001 : 0.56;
     musicBus.gain.setTargetAtTime(targetMusic, ctx.currentTime, 0.14);
   }
@@ -539,7 +624,7 @@ export function start() {
   if (caveActive && caveBus && audioBuffers.cave && !caveLoopSrc) {
     restartCaveSource();
   }
-  if (activeThemeKey && activeThemeKey !== 'celeste' && themeAudioEl && themeAudioEl.paused) {
+  if (activeThemeKey && !isProceduralTheme(activeThemeKey) && themeAudioEl && themeAudioEl.paused) {
     themeAudioEl.play().catch(() => {});
   }
   if (!playing) {
@@ -707,23 +792,27 @@ export function stopCaveMusic(fadeMs = 420) {
   notify();
 }
 
-export function playZenThemeTrack(trackKey = 'celeste') {
-  const track = ZEN_TRACKS[trackKey] || ZEN_TRACKS.celeste;
+export function playVinylTrack(trackId = 'magical-ambient') {
+  const track = resolveVinylTrack(trackId);
   if (!ensureContext()) return false;
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
 
   stopMazeTension(200);
   stopCaveMusic(260);
-  scenePhase = 'zen';
+  scenePhase = 'garden';
   activeThemeKey = track.id;
   activeTrackLabel = track.label;
 
   const now = ctx.currentTime;
   if (!track.src) {
     if (themeAudioEl && !themeAudioEl.paused) themeAudioEl.pause();
+    if (themeGain) {
+      themeGain.gain.cancelScheduledValues(now);
+      themeGain.gain.setTargetAtTime(0.0001, now, 0.14);
+    }
     if (musicBus) {
       musicBus.gain.cancelScheduledValues(now);
-      musicBus.gain.setTargetAtTime(0.56, now, 0.2);
+      musicBus.gain.setTargetAtTime(0.58, now, 0.24);
     }
     playing = true;
     startScheduler();
@@ -759,7 +848,11 @@ export function playZenThemeTrack(trackKey = 'celeste') {
   return true;
 }
 
-export function stopZenThemeTrack(fadeMs = 260) {
+export function playZenThemeTrack(trackKey = 'celeste') {
+  return playVinylTrack(trackKey);
+}
+
+export function stopVinylTrack(fadeMs = 260) {
   activeThemeKey = null;
   if (themeAudioEl) {
     themeAudioEl.pause();
@@ -769,6 +862,10 @@ export function stopZenThemeTrack(fadeMs = 260) {
     themeGain.gain.cancelScheduledValues(now);
     themeGain.gain.setTargetAtTime(0.0001, now, Math.max(0.04, fadeMs / 2500));
   }
+}
+
+export function stopZenThemeTrack(fadeMs = 260) {
+  stopVinylTrack(fadeMs);
 }
 
 export function setThreatProximityAudio(level01 = 0, pan = 0) {
@@ -928,20 +1025,20 @@ export function toggle() {
 }
 
 export function setMood(mood) {
-  if (!['auto', 'maze', 'sanctuary', 'cave', 'zen'].includes(mood)) return;
+  if (!['auto', 'maze', 'sanctuary', 'cave', 'zen', 'garden'].includes(mood)) return;
   moodSetting = mood;
   if (playing) startScheduler();
   notify();
 }
 
 export function setScenePhase(phase) {
-  const valid = ['maze', 'sanctuary', 'cave', 'zen'];
+  const valid = ['maze', 'sanctuary', 'cave', 'zen', 'garden'];
   const next = valid.includes(phase) ? phase : 'maze';
   if (scenePhase === next) return;
   scenePhase = next;
   if (next === 'sanctuary') {
     stopCaveMusic(350);
-    stopZenThemeTrack(300);
+    stopVinylTrack(300);
     activeTrackLabel = '🌸 Santuario Celeste · Piano';
     if (ctx && musicBus) {
       musicBus.gain.setTargetAtTime(0.56, ctx.currentTime, 0.25);
@@ -957,12 +1054,12 @@ export function setMuted(nextMuted) {
     masterGain.gain.setTargetAtTime(muted ? 0 : 0.84, ctx.currentTime, 0.08);
   }
   if (themeAudioEl && !themeSourceNode) {
-    const trim = activeThemeKey && ZEN_TRACKS[activeThemeKey] ? ZEN_TRACKS[activeThemeKey].trim : 0.72;
+    const trim = activeThemeKey ? resolveVinylTrack(activeThemeKey).trim : 0.72;
     themeAudioEl.volume = muted ? 0 : trim;
   }
   if (breezeGain && ctx) {
     const mood = activeMood();
-    const targetBreeze = muted || !playing ? 0 : mood === 'sanctuary' ? 0.30 : mood === 'cave' ? 0.14 : 0.12;
+    const targetBreeze = muted || !playing ? 0 : mood === 'sanctuary' ? 0.30 : mood === 'garden' ? 0.22 : mood === 'cave' ? 0.14 : 0.12;
     breezeGain.gain.setTargetAtTime(targetBreeze, ctx.currentTime, 0.2);
   }
   notify();
@@ -1236,6 +1333,101 @@ export function playMateoHappySfx() {
     osc.start(t);
     osc.stop(t + 0.7);
   });
+}
+
+export function playSoilSfx() {
+  if (!canPlaySfx('soil', 180)) return;
+  const now = ctx.currentTime;
+  const len = Math.floor(ctx.sampleRate * 0.18);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(520, now);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.11, now + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.17);
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(limiterNode);
+  src.start(now);
+}
+
+export function playPlantSeedSfx() {
+  if (!canPlaySfx('seed', 180)) return;
+  [523.25, 659.25].forEach((hz, i) => {
+    playTone(hz, {
+      type: 'sine',
+      duration: 0.45,
+      gain: 0.06,
+      attack: 0.012,
+      sendEcho: true,
+      isSfx: true,
+      celestaOvertones: true,
+      when: ctx.currentTime + i * 0.08,
+    });
+  });
+}
+
+export function playWaterSfx() {
+  if (!canPlaySfx('water', 220)) return;
+  const now = ctx.currentTime;
+  const notes = [783.99, 987.77, 1174.66];
+  notes.forEach((hz, i) => {
+    playTone(hz, {
+      type: 'sine',
+      duration: 0.34,
+      gain: 0.048,
+      attack: 0.01,
+      sendEcho: true,
+      isSfx: true,
+      when: now + i * 0.065,
+    });
+  });
+}
+
+export function playVinylClickSfx() {
+  if (!canPlaySfx('vinylClick', 160)) return;
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(420, now);
+  osc.frequency.exponentialRampToValueAtTime(190, now + 0.04);
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.linearRampToValueAtTime(0.06, now + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+  osc.connect(g);
+  g.connect(limiterNode);
+  osc.start(now);
+  osc.stop(now + 0.055);
+}
+
+export function playLetterOpenSfx() {
+  if (!canPlaySfx('letterOpen', 750)) return;
+  duckMusic(0.32, 950);
+  [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((hz, i) => {
+    playTone(hz, {
+      type: 'sine',
+      duration: 1.25,
+      gain: 0.06,
+      attack: 0.02,
+      sendEcho: true,
+      isSfx: true,
+      celestaOvertones: true,
+      when: ctx.currentTime + i * 0.085,
+    });
+  });
+}
+
+export function getVinylCatalog() {
+  return Object.values(VINYL_TRACKS);
 }
 
 export function getTrackCatalog() {

@@ -1,7 +1,32 @@
 // Estado global centralizado de la aplicacion con persistencia local segura
-// See: docs/decisions/0008-estado-global-y-audio-mp3.md & 0010-persistencia-salto-y-mobile-first.md
+// See: docs/decisions/0008-estado-global-y-audio-mp3.md, 0010-persistencia-salto-y-mobile-first.md & 0013-vivero-3d-ana.md
 
 export const STORAGE_KEY = 'rincon-celeste-state-v1';
+
+export const GARDEN_PLOT_IDS = Object.freeze(
+  Array.from({ length: 12 }, (_, idx) => `pot_${String(idx + 1).padStart(2, '0')}`)
+);
+const VALID_SPECIES = new Set(['rose', 'tulip', 'sunflower', 'orchid', 'cactus']);
+const VALID_TIMES = new Set(['day', 'sunset', 'night']);
+const VALID_POT_STYLES = new Set(['terracotta', 'ceramic', 'celeste']);
+const VALID_RECORDS = new Set([
+  'magical-ambient',
+  'queen',
+  'hitorigotsu',
+  'spread-your-wings',
+  'under-pressure',
+  'morat',
+  'kpop',
+]);
+const VALID_TOOLS = new Set([
+  'soil',
+  'water',
+  'seed:rose',
+  'seed:tulip',
+  'seed:sunflower',
+  'seed:orchid',
+  'seed:cactus',
+]);
 
 export const MAZE_PHASE_STATES = Object.freeze({
   INTRO_TENSION: 'INTRO_TENSION',
@@ -71,10 +96,28 @@ export function createInitialZenGarden() {
   };
 }
 
+export function createInitialGarden3dState() {
+  return {
+    timeOfDay: 'day',
+    activeRecord: 'magical-ambient',
+    selectedTool: null,
+    potStyle: 'terracotta',
+    plots: GARDEN_PLOT_IDS.map((id) => ({
+      id,
+      species: null,
+      hasSoil: false,
+      stage: 0,
+      waterCount: 0,
+      potStyle: 'terracotta',
+    })),
+    noteRead: false,
+  };
+}
+
 export function createInitialSharedState() {
   return {
     activeScene: 'home',
-    subScene: 'maze', // 'maze' | 'transition' | 'sanctuary' | 'cave' | 'zen'
+    subScene: 'maze', // 'maze' | 'transition' | 'sanctuary' | 'cave' | 'zen' | 'garden'
     inputMode: 'keyboard-mouse',
     mazeCompleted: false,
     mazeUnlockedAt: null,
@@ -82,6 +125,7 @@ export function createInitialSharedState() {
     mazeProgress: createInitialMazeProgress(),
     caveOrnaments: createInitialCaveOrnaments(),
     zenGarden: createInitialZenGarden(),
+    garden3d: createInitialGarden3dState(),
   };
 }
 
@@ -122,16 +166,60 @@ function safeCloneZen(zen) {
   };
 }
 
+function safeCloneGarden3d(garden) {
+  return {
+    timeOfDay: VALID_TIMES.has(garden.timeOfDay) ? garden.timeOfDay : 'day',
+    activeRecord: VALID_RECORDS.has(garden.activeRecord) ? garden.activeRecord : 'magical-ambient',
+    selectedTool: VALID_TOOLS.has(garden.selectedTool) ? garden.selectedTool : null,
+    potStyle: VALID_POT_STYLES.has(garden.potStyle) ? garden.potStyle : 'terracotta',
+    plots: garden.plots.map((p) => ({ ...p })),
+    noteRead: Boolean(garden.noteRead),
+  };
+}
+
+function migrateLegacyZenToRecord(theme) {
+  if (theme === 'queen') return 'spread-your-wings';
+  if (theme === 'chiikawa') return 'hitorigotsu';
+  if (theme === 'morat') return 'morat';
+  if (theme === 'kpop') return 'kpop';
+  return 'magical-ambient';
+}
+
+function sanitizeGardenPlots(rawPlots, fallbackPotStyle = 'terracotta') {
+  const byId = new Map();
+  if (Array.isArray(rawPlots)) {
+    for (const p of rawPlots) {
+      if (p && typeof p.id === 'string') {
+        byId.set(p.id, p);
+      }
+    }
+  }
+  return GARDEN_PLOT_IDS.map((id) => {
+    const src = byId.get(id);
+    if (!src) {
+      return { id, species: null, hasSoil: false, stage: 0, waterCount: 0, potStyle: fallbackPotStyle };
+    }
+    const species = VALID_SPECIES.has(src.species) ? src.species : null;
+    const hasSoil = Boolean(src.hasSoil) || Boolean(species);
+    const rawStage = Number.isFinite(src.stage) ? Math.round(src.stage) : 0;
+    const stage = species ? Math.max(1, Math.min(3, rawStage || 1)) : 0;
+    const waterCount = species ? Math.max(0, Math.min(5, Number(src.waterCount) || 0)) : 0;
+    const potStyle = VALID_POT_STYLES.has(src.potStyle) ? src.potStyle : fallbackPotStyle;
+    return { id, species, hasSoil, stage, waterCount, potStyle };
+  });
+}
+
 function persistToStorage() {
   const store = resolveStorage();
   if (!store) return;
   try {
     const payload = {
-      version: 1,
+      version: 2,
       mazeCompleted: Boolean(state.mazeCompleted),
       mazeUnlockedAt: state.mazeUnlockedAt || null,
       caveOrnaments: safeCloneCave(state.caveOrnaments),
       zenGarden: safeCloneZen(state.zenGarden),
+      garden3d: safeCloneGarden3d(state.garden3d),
     };
     store.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
@@ -208,6 +296,34 @@ function hydrateStateFromStorage(base) {
         base.zenGarden.dedicationUnlocked = z.dedicationUnlocked;
       }
     }
+
+    const rawGarden = (parsed.garden3d && typeof parsed.garden3d === 'object')
+      ? parsed.garden3d
+      : (parsed.garden3dState && typeof parsed.garden3dState === 'object')
+        ? parsed.garden3dState
+        : null;
+
+    if (rawGarden) {
+      if (VALID_TIMES.has(rawGarden.timeOfDay)) {
+        base.garden3d.timeOfDay = rawGarden.timeOfDay;
+      }
+      if (VALID_RECORDS.has(rawGarden.activeRecord)) {
+        base.garden3d.activeRecord = rawGarden.activeRecord;
+      }
+      if (VALID_TOOLS.has(rawGarden.selectedTool)) {
+        base.garden3d.selectedTool = rawGarden.selectedTool;
+      }
+      if (VALID_POT_STYLES.has(rawGarden.potStyle)) {
+        base.garden3d.potStyle = rawGarden.potStyle;
+      }
+      base.garden3d.plots = sanitizeGardenPlots(rawGarden.plots, base.garden3d.potStyle);
+      if (typeof rawGarden.noteRead === 'boolean') {
+        base.garden3d.noteRead = rawGarden.noteRead;
+      }
+    } else if (parsed.zenGarden && typeof parsed.zenGarden === 'object') {
+      // Migracion limpia desde el Jardin Zen 2D: conserva el disco predilecto y deja todas las macetas listas para plantar
+      base.garden3d.activeRecord = migrateLegacyZenToRecord(parsed.zenGarden.activeTheme);
+    }
   } catch {
     return createInitialSharedState();
   }
@@ -228,6 +344,7 @@ function snapshot() {
     mazeProgress: { ...state.mazeProgress },
     caveOrnaments: safeCloneCave(state.caveOrnaments),
     zenGarden: safeCloneZen(state.zenGarden),
+    garden3d: safeCloneGarden3d(state.garden3d),
   };
 }
 
@@ -250,7 +367,7 @@ export function setActiveScene(sceneName) {
 }
 
 export function setSubScene(subName) {
-  const allowed = ['maze', 'transition', 'sanctuary', 'cave', 'zen'];
+  const allowed = ['maze', 'transition', 'sanctuary', 'cave', 'zen', 'garden'];
   if (!allowed.includes(subName) || state.subScene === subName) return state.subScene;
   state.subScene = subName;
   notifySubscribers();
@@ -372,6 +489,78 @@ export function updateZenGarden(patch) {
     notifySubscribers();
   }
   return safeCloneZen(state.zenGarden);
+}
+
+export function updateGarden3d(patch) {
+  if (!patch || typeof patch !== 'object') return safeCloneGarden3d(state.garden3d);
+  let changed = false;
+  if (VALID_TIMES.has(patch.timeOfDay) && state.garden3d.timeOfDay !== patch.timeOfDay) {
+    state.garden3d.timeOfDay = patch.timeOfDay;
+    changed = true;
+  }
+  if (VALID_RECORDS.has(patch.activeRecord) && state.garden3d.activeRecord !== patch.activeRecord) {
+    state.garden3d.activeRecord = patch.activeRecord;
+    changed = true;
+  }
+  if ('selectedTool' in patch) {
+    const nextTool = VALID_TOOLS.has(patch.selectedTool) ? patch.selectedTool : null;
+    if (state.garden3d.selectedTool !== nextTool) {
+      state.garden3d.selectedTool = nextTool;
+      changed = true;
+    }
+  }
+  if (VALID_POT_STYLES.has(patch.potStyle) && state.garden3d.potStyle !== patch.potStyle) {
+    state.garden3d.potStyle = patch.potStyle;
+    changed = true;
+  }
+  if (Array.isArray(patch.plots)) {
+    state.garden3d.plots = sanitizeGardenPlots(patch.plots, state.garden3d.potStyle);
+    changed = true;
+  }
+  if (typeof patch.noteRead === 'boolean' && state.garden3d.noteRead !== patch.noteRead) {
+    state.garden3d.noteRead = patch.noteRead;
+    changed = true;
+  }
+  if (changed) {
+    persistToStorage();
+    notifySubscribers();
+  }
+  return safeCloneGarden3d(state.garden3d);
+}
+
+export function setGardenTimeOfDay(timeOfDay) {
+  return updateGarden3d({ timeOfDay }).timeOfDay;
+}
+
+export function setGardenActiveRecord(recordId) {
+  return updateGarden3d({ activeRecord: recordId }).activeRecord;
+}
+
+export function setGardenSelectedTool(toolId) {
+  return updateGarden3d({ selectedTool: toolId }).selectedTool;
+}
+
+export function updateGardenPlot(plotId, patch) {
+  const idx = state.garden3d.plots.findIndex((p) => p.id === plotId);
+  if (idx < 0 || !patch || typeof patch !== 'object') return null;
+  const nextPlots = state.garden3d.plots.map((p, i) => (i === idx ? { ...p, ...patch, id: p.id } : p));
+  updateGarden3d({ plots: nextPlots });
+  return { ...state.garden3d.plots[idx] };
+}
+
+export function cycleGardenPotStyle() {
+  const order = ['terracotta', 'ceramic', 'celeste'];
+  const curIdx = order.indexOf(state.garden3d.potStyle);
+  const nextStyle = order[(curIdx + 1) % order.length];
+  const nextPlots = state.garden3d.plots.map((p) =>
+    !p.species ? { ...p, potStyle: nextStyle } : { ...p }
+  );
+  updateGarden3d({ potStyle: nextStyle, plots: nextPlots });
+  return nextStyle;
+}
+
+export function markGardenNoteRead() {
+  return updateGarden3d({ noteRead: true }).noteRead;
 }
 
 export function updateSharedState(patch) {
