@@ -23,6 +23,8 @@ import {
   getSharedState,
   markGardenNoteRead,
   markMazeCompleted,
+  markShipAceMet,
+  markShipDedicationRead,
   resetMazeProgress,
   resetSharedStateForTest,
   setActiveScene,
@@ -80,6 +82,16 @@ import {
   stepGardenSimulation,
   stepTita,
 } from '../js/garden-core.js';
+import {
+  ACE_DEDICATION,
+  SHIP_CONFIG,
+  SHIP_TARGETS,
+  createShipSimulation,
+  findFocusedShipTarget,
+  resolveCircleShipCollision,
+  stepShipSimulation,
+} from '../js/ship-core.js';
+import { parseMtlText, parseObjText } from '../js/obj-mtl-loader.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -311,7 +323,7 @@ test('index.html and app.js maintain lazy-loading budget and complete window han
   assert.equal(/preload="auto"/.test(html), false, 'Secondary audio must not use preload="auto"');
 
   // app.js no debe importar estaticamente modulos pesados de escena
-  assert.equal(/^import\s+.*from\s+['"]\.\/(tree|hachiware|lakeside|sunset-bridge|sanctuary|maze3d|cave3d|zen-garden|garden3d)\.js/m.test(appJs), false);
+  assert.equal(/^import\s+.*from\s+['"]\.\/(tree|hachiware|lakeside|sunset-bridge|sanctuary|maze3d|cave3d|zen-garden|garden3d|ship3d)\.js/m.test(appJs), false);
 
   // Todos los onclick="fn(...)" en index.html deben estar asignados en window dentro de app.js
   const onclickFns = new Set(
@@ -398,7 +410,7 @@ test('all scene modules expose standardized lifecycle hooks (mount/show/dispose)
     assert.match(src, /export\s+(async\s+)?function\s+show\b|export\s+const\s*\{[^}]*\bshow\b/, `${rel} must export show`);
     assert.match(src, /export\s+(async\s+)?function\s+dispose\b|export\s+const\s*\{[^}]*\bdispose\b/, `${rel} must export dispose`);
   }
-  for (const rel of ['js/cave3d.js', 'js/zen-garden.js', 'js/garden3d.js']) {
+  for (const rel of ['js/cave3d.js', 'js/zen-garden.js', 'js/garden3d.js', 'js/ship3d.js']) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.match(src, /\bmount\b/, `${rel} must define mount`);
     assert.match(src, /\bupdate\b/, `${rel} must define update`);
@@ -590,4 +602,83 @@ test('ambient-music vinyl tracks and garden SFX resolve aliases and degrade grac
   music.playVinylClickSfx();
   music.playLetterOpenSfx();
   music.stopVinylTrack(180);
+});
+
+test('ship-core resolves cabin collisions, detects Ace focus/exitDoor, and preserves exact Ace dedication', () => {
+  assert.equal(
+    ACE_DEDICATION.body,
+    'Recuerda joven mugiwara, da todo de ti todos los días, eres lo más importante para una persona que conoces muy bien, recuerda descansar, tomar awita, y comer a tus horas. Eres única hermosa y bella dama.'
+  );
+  assert.ok(SHIP_TARGETS.some((t) => t.id === 'portgaz_ace'));
+  assert.ok(SHIP_TARGETS.some((t) => t.id === 'exit_door'));
+
+  const sim = createShipSimulation();
+  const wallPush = resolveCircleShipCollision(SHIP_CONFIG.HALF_W + 2, 0, SHIP_CONFIG.PLAYER_RADIUS);
+  assert.ok(wallPush.x <= SHIP_CONFIG.HALF_W - SHIP_CONFIG.PLAYER_RADIUS + 1e-4);
+
+  const acePush = resolveCircleShipCollision(0, -2.55, SHIP_CONFIG.PLAYER_RADIUS);
+  assert.ok(acePush.z >= -1.9 + SHIP_CONFIG.PLAYER_RADIUS - 1e-4 || acePush.z <= -3.25 - SHIP_CONFIG.PLAYER_RADIUS + 1e-4);
+
+  // Mirando directo hacia Portgaz D. Ace desde el centro
+  sim.player.x = 0;
+  sim.player.z = 0.2;
+  sim.player.yaw = 0;
+  assert.equal(findFocusedShipTarget(sim)?.id, 'portgaz_ace');
+
+  // Salida a cubierta tras gracia inicial
+  sim.portalGrace = 0;
+  sim.player.x = 0;
+  sim.player.z = SHIP_CONFIG.EXIT_DOOR.z;
+  stepShipSimulation(sim, 0.05, {});
+  assert.equal(sim.events.some((e) => e.type === 'exitDoor'), true);
+});
+
+test('obj-mtl-loader parses extracted Ace OBJ/MTL offline and relaxes T-pose bounds', () => {
+  const mtlText = fs.readFileSync(path.join(ROOT, 'images/sprites/portgaz-d-ace/model/ace.mtl'), 'utf8');
+  const objText = fs.readFileSync(path.join(ROOT, 'images/sprites/portgaz-d-ace/model/ace.obj'), 'utf8');
+
+  const mtls = parseMtlText(mtlText);
+  assert.ok(mtls.size >= 40);
+  const usedTextures = new Set([...mtls.values()].map((m) => m.mapKd).filter(Boolean));
+  for (const texFile of usedTextures) {
+    assert.equal(fs.existsSync(path.join(ROOT, 'images/sprites/portgaz-d-ace/textures', texFile)), true, `Missing texture ${texFile}`);
+  }
+
+  const buckets = parseObjText(objText, { relaxPose: true });
+  let tris = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const b of buckets.values()) {
+    tris += b.pos.length / 9;
+    for (let i = 0; i < b.pos.length; i += 3) {
+      if (b.pos[i] < minX) minX = b.pos[i];
+      if (b.pos[i] > maxX) maxX = b.pos[i];
+    }
+  }
+  assert.equal(tris, 22769);
+  assert.ok(maxX - minX < 100, 'Relaxed arm pose should narrow width from ~193 T-pose');
+});
+
+test('shared-state persists shipCabin state and ambient-music ship track degrades gracefully in Node', () => {
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  setStorageAdapter(mockStorage);
+  resetSharedStateForTest({ clearStorage: true });
+
+  assert.deepEqual(getSharedState().shipCabin, { aceMet: false, dedicationRead: false });
+  setSubScene('ship');
+  assert.equal(getSharedState().subScene, 'ship');
+
+  markShipDedicationRead();
+  markShipAceMet();
+  resetSharedStateForTest({ clearStorage: false });
+  assert.deepEqual(getSharedState().shipCabin, { aceMet: true, dedicationRead: true });
+  setStorageAdapter(null);
+
+  assert.equal(music.startShipMusic(), false);
+  music.stopShipMusic(180);
 });

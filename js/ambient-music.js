@@ -134,6 +134,14 @@ const GARDEN_CHORDS = [
 ];
 const GARDEN_CELESTA = ['E5', 'G5', 'A5', 'B5', 'D6', 'B5', 'A5', 'Fs5'];
 
+const SHIP_CHORDS = [
+  ['D3', 'A3', 'Fs4', 'D5'],
+  ['G3', 'D4', 'B4', 'G5'],
+  ['A3', 'E4', 'Cs5', 'A5'],
+  ['B3', 'Fs4', 'D5', 'A5'],
+];
+const SHIP_MELODY = ['Fs5', 'A5', 'G5', 'Fs5', 'D5', 'E5', 'Fs5', 'A5'];
+
 let ctx = null;
 let masterGain = null;
 let limiterNode = null;
@@ -522,15 +530,16 @@ function scheduleBeat() {
 
   const isGarden = mood === 'garden' || mood === 'zen';
   const isCave = mood === 'cave';
+  const isShip = mood === 'ship';
   const isSanctuary = mood === 'sanctuary';
-  const chords = isGarden ? GARDEN_CHORDS : isCave ? CAVE_CHORDS : isSanctuary ? SANCTUARY_CHORDS : MAZE_CHORDS;
-  const melody = isGarden ? GARDEN_CELESTA : isCave ? CAVE_MELODY : isSanctuary ? SANCTUARY_MELODY : MAZE_MELODY;
+  const chords = isGarden ? GARDEN_CHORDS : isCave ? CAVE_CHORDS : isShip ? SHIP_CHORDS : isSanctuary ? SANCTUARY_CHORDS : MAZE_CHORDS;
+  const melody = isGarden ? GARDEN_CELESTA : isCave ? CAVE_MELODY : isShip ? SHIP_MELODY : isSanctuary ? SANCTUARY_MELODY : MAZE_MELODY;
   const barStep = stepCount % 8;
   const chordIdx = Math.floor(stepCount / 8) % chords.length;
   const chord = chords[chordIdx];
 
   if (breezeGain) {
-    const targetBreeze = muted ? 0 : isGarden ? 0.22 : isCave ? 0.18 : isSanctuary ? 0.30 : 0.14;
+    const targetBreeze = muted ? 0 : isGarden ? 0.22 : isCave ? 0.18 : isShip ? 0.24 : isSanctuary ? 0.30 : 0.14;
     breezeGain.gain.setTargetAtTime(targetBreeze, ctx.currentTime, 0.8);
   }
 
@@ -554,28 +563,28 @@ function scheduleBeat() {
     const arpNote = chord[arpIdx];
     const hz = NOTE_HZ[arpNote];
     if (hz) {
-      playTone(hz * (isGarden || isSanctuary || isCave ? 1 : 2), {
-        type: isGarden || isSanctuary || isCave ? 'sine' : 'triangle',
-        duration: isGarden ? 2.4 : isSanctuary || isCave ? 2.1 : 1.35,
-        gain: isGarden ? 0.056 : isSanctuary || isCave ? 0.072 : 0.05,
+      playTone(hz * (isGarden || isSanctuary || isCave || isShip ? 1 : 2), {
+        type: isGarden || isSanctuary || isCave || isShip ? 'sine' : 'triangle',
+        duration: isGarden ? 2.4 : isSanctuary || isCave || isShip ? 2.1 : 1.35,
+        gain: isGarden ? 0.056 : isSanctuary || isCave || isShip ? 0.072 : 0.05,
         attack: isGarden ? 0.014 : 0.025,
         sendEcho: true,
-        celestaOvertones: isGarden,
+        celestaOvertones: isGarden || isShip,
       });
     }
   }
 
-  if (barStep === 1 || barStep === 3 || ((isGarden || isSanctuary || isCave) && barStep === 6) || Math.random() < 0.35) {
+  if (barStep === 1 || barStep === 3 || ((isGarden || isSanctuary || isCave || isShip) && barStep === 6) || Math.random() < 0.35) {
     const pick = melody[(stepCount * 3 + Math.floor(Math.random() * 3)) % melody.length];
     const hz = NOTE_HZ[pick];
     if (hz) {
       playTone(hz, {
         type: 'sine',
-        duration: isGarden ? 2.6 : isSanctuary || isCave ? 2.2 : 1.4,
-        gain: isGarden ? 0.054 : isSanctuary || isCave ? 0.065 : 0.048,
+        duration: isGarden ? 2.6 : isSanctuary || isCave || isShip ? 2.2 : 1.4,
+        gain: isGarden ? 0.054 : isSanctuary || isCave || isShip ? 0.065 : 0.048,
         attack: isGarden ? 0.012 : 0.03,
         sendEcho: true,
-        celestaOvertones: isGarden,
+        celestaOvertones: isGarden || isShip,
       });
     }
   }
@@ -868,6 +877,34 @@ export function stopZenThemeTrack(fadeMs = 260) {
   stopVinylTrack(fadeMs);
 }
 
+export function startShipMusic() {
+  if (!ensureContext()) return false;
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  stopMazeTension(240);
+  stopCaveMusic(260);
+  stopVinylTrack(240);
+  scenePhase = 'ship';
+  activeTrackLabel = '🏴‍☠️ Camarote Mugiwara · Brisa cálida';
+  if (musicBus) {
+    musicBus.gain.cancelScheduledValues(ctx.currentTime);
+    musicBus.gain.setTargetAtTime(0.56, ctx.currentTime, 0.22);
+  }
+  playing = true;
+  startScheduler();
+  notify();
+  return true;
+}
+
+export function stopShipMusic(fadeMs = 260) {
+  if (scenePhase === 'ship') {
+    scenePhase = 'sanctuary';
+  }
+  if (ctx && musicBus && !playing) {
+    musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, Math.max(0.04, fadeMs / 2500));
+  }
+  notify();
+}
+
 export function setThreatProximityAudio(level01 = 0, pan = 0) {
   const clamped = Math.max(0, Math.min(1, level01));
   tensionLevel = clamped;
@@ -1025,14 +1062,14 @@ export function toggle() {
 }
 
 export function setMood(mood) {
-  if (!['auto', 'maze', 'sanctuary', 'cave', 'zen', 'garden'].includes(mood)) return;
+  if (!['auto', 'maze', 'sanctuary', 'cave', 'zen', 'garden', 'ship'].includes(mood)) return;
   moodSetting = mood;
   if (playing) startScheduler();
   notify();
 }
 
 export function setScenePhase(phase) {
-  const valid = ['maze', 'sanctuary', 'cave', 'zen', 'garden'];
+  const valid = ['maze', 'sanctuary', 'cave', 'zen', 'garden', 'ship'];
   const next = valid.includes(phase) ? phase : 'maze';
   if (scenePhase === next) return;
   scenePhase = next;

@@ -545,14 +545,15 @@
     #bridge-canvas {display:block;width:min(100%,540px);height:auto;aspect-ratio:6/7;max-height:none;object-fit:contain;background:#100b1a;border:1px solid #b7d9ec;border-radius:8px;box-shadow:0 12px 32px #4784a422;touch-action:none;cursor:crosshair;}
     .sanctuary-stage-wrap {position:relative;width:100%;height:100%;flex:1;overflow:hidden;}
     #sanctuary-canvas {position:relative;z-index:1;display:block;width:100%;height:100%;background:#0f172a;touch-action:none;image-rendering:pixelated;}
-    #maze3d-canvas, #cave3d-canvas, #garden3d-canvas {position:absolute;inset:0;z-index:3;display:none;width:100%;height:100%;background:#05070e;touch-action:none;}
+    #maze3d-canvas, #cave3d-canvas, #garden3d-canvas, #ship3d-canvas {position:absolute;inset:0;z-index:3;display:none;width:100%;height:100%;background:#05070e;touch-action:none;}
     #cave3d-canvas {background:#071529;}
     #garden3d-canvas {background:#bfe6ff;}
+    #ship3d-canvas {background:#1f140d;}
     .cave-reticle {display:none;position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid rgba(186,230,253,0.85);box-shadow:0 0 10px rgba(56,189,248,0.65);pointer-events:none;z-index:8;}
     .cave-reticle.visible {display:block;}
     .cave-focus-pill {position:absolute;left:50%;top:calc(54% + 18px);transform:translateX(-50%);background:rgba(7,21,41,0.86);backdrop-filter:blur(6px);color:#e0f2fe;border:1px solid #7dd3fc;border-radius:999px;padding:6px 14px;font-size:13px;font-weight:bold;opacity:0;pointer-events:none;transition:opacity .18s;z-index:9;white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;}
     .cave-focus-pill.visible {opacity:1;}
-    .cave-touch-controls {display:none;position:absolute;bottom:calc(14px + env(safe-area-inset-bottom, 0px));left:calc(14px + env(safe-area-inset-left, 0px));right:calc(14px + env(safe-area-inset-right, 0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:11;}
+    .cave-touch-controls, .ship-touch-controls {display:none;position:absolute;bottom:calc(14px + env(safe-area-inset-bottom, 0px));left:calc(14px + env(safe-area-inset-left, 0px));right:calc(14px + env(safe-area-inset-right, 0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:11;}
     .garden-touch-controls {display:none;position:absolute;bottom:calc(74px + env(safe-area-inset-bottom, 0px));left:calc(14px + env(safe-area-inset-left, 0px));right:calc(14px + env(safe-area-inset-right, 0px));justify-content:space-between;align-items:flex-end;pointer-events:none;z-index:11;}
     .sanctuary-start-subjumps {display:none;gap:8px;flex-wrap:wrap;}
     .sanctuary-start-subjumps.visible {display:flex;}
@@ -621,8 +622,14 @@
     .sanctuary-dialogue {position:absolute;left:50%;bottom:18px;transform:translateX(-50%) translateY(10px);width:min(580px,calc(100% - 28px));display:flex;align-items:center;gap:12px;padding:10px 14px;background:rgba(255,255,255,0.94);border:2px solid #85bad8;border-radius:16px;box-shadow:0 10px 28px rgba(15,23,42,0.32);color:#244b6b;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:12;}
     .sanctuary-dialogue.visible {opacity:1;transform:translateX(-50%) translateY(0);}
     .sanctuary-dialogue img {width:46px;height:54px;object-fit:contain;flex:0 0 auto;border-radius:10px;background:#eaf7ff;border:1px solid #c8e4f2;}
+    .sanctuary-dialogue-body {flex:1 1 auto;min-width:0;}
     .sanctuary-dialogue strong {display:block;font-size:13px;color:#146b9d;margin-bottom:2px;}
     .sanctuary-dialogue p {font-size:14px;line-height:1.4;margin:0;}
+    .sanctuary-dialogue-action {pointer-events:auto;flex:0 0 auto;background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;border:0;border-radius:999px;padding:9px 15px;min-height:40px;font:inherit;font-size:13px;font-weight:bold;cursor:pointer;box-shadow:0 4px 14px rgba(239,68,68,0.34);transition:transform .15s;}
+    .sanctuary-dialogue-action:hover {transform:translateY(-1px);}
+    .sanctuary-dialogue-action[hidden] {display:none;}
+    .ace-card {background:linear-gradient(160deg,#fffdf6 0%,#ffedd5 100%);border:2px solid #ea580c;box-shadow:0 24px 60px rgba(15,23,42,0.56);animation:parchment-unfold .35s ease-out;}
+    .ace-seal {display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fb923c,#c2410c);color:#fff7ed;font-size:24px;box-shadow:0 4px 14px rgba(194,65,12,0.45);flex:0 0 auto;}
     .sanctuary-start-overlay {position:absolute;inset:0;background:rgba(15,23,42,0.58);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:25;transition:opacity .25s;}
     .sanctuary-start-overlay.hidden {opacity:0;pointer-events:none;}
     .sanctuary-start-card {width:min(560px,100%);max-height:92%;overflow-y:auto;background:rgba(255,255,255,0.96);color:#244b6b;border:2px solid #93c5fd;border-radius:24px;padding:22px 24px;box-shadow:0 20px 50px rgba(15,23,42,0.45);display:flex;flex-direction:column;gap:14px;}
@@ -669,6 +676,7 @@
       .maze-touch-controls[data-visible="true"] {display:flex;}
       .cave-touch-controls[data-visible="true"] {display:flex;}
       .garden-touch-controls[data-visible="true"] {display:flex;}
+      .ship-touch-controls[data-visible="true"] {display:flex;}
       .sanctuary-hud-bottom-right {bottom:calc(74px + env(safe-area-inset-bottom, 0px));}
       .sanctuary-hud-btn {min-height:44px;padding:8px 12px;}
     }
@@ -992,10 +1000,13 @@
         <canvas id="maze3d-canvas" aria-label="Laberinto 3D en primera persona hacia Mew"></canvas>
         <canvas id="cave3d-canvas" aria-label="Invernadero y Cueva de Zafiros en primera persona"></canvas>
         <canvas id="garden3d-canvas" aria-label="Vivero Acuático 3D de Ana en primera persona"></canvas>
+        <canvas id="ship3d-canvas" aria-label="Camarote 3D del Barco de los Mugiwara con Portgaz D. Ace"></canvas>
         <div id="cave-reticle" class="cave-reticle" aria-hidden="true"></div>
         <div id="cave-focus-pill" class="cave-focus-pill" role="status"></div>
         <div id="garden-reticle" class="cave-reticle" aria-hidden="true"></div>
         <div id="garden-focus-pill" class="cave-focus-pill" role="status"></div>
+        <div id="ship-reticle" class="cave-reticle" aria-hidden="true"></div>
+        <div id="ship-focus-pill" class="cave-focus-pill" role="status"></div>
         <div id="maze3d-vignette" aria-hidden="true"></div>
         <canvas id="maze3d-static-canvas" aria-hidden="true"></canvas>
 
@@ -1022,6 +1033,8 @@
             <button type="button" class="sanctuary-hud-btn" onclick="sanctuaryAtmosphere()" id="sanctuary-atmo-btn">☀️ Mañana Celeste</button>
             <button type="button" class="sanctuary-hud-btn" onclick="enterCaveDirect()" id="sanctuary-cave-btn" style="display:none;">💎 Cueva</button>
             <button type="button" class="sanctuary-hud-btn" onclick="enterZenDirect()" id="sanctuary-zen-btn" style="display:none;">🌿 Vivero de Ana</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="enterShipDirect()" id="sanctuary-ship-btn" style="display:none;">🏴‍☠️ Entrar al camarote</button>
+            <button type="button" class="sanctuary-hud-btn" onclick="shipOpenDedicationModal()" id="ship-dedication-btn" style="display:none;">🔥 Dedicatoria de Ace</button>
             <button type="button" class="sanctuary-hud-btn" onclick="caveToggleLighting()" id="cave-lighting-btn" style="display:none;">💠 Luz de Cristal</button>
             <button type="button" class="sanctuary-hud-btn" onclick="gardenOpenVinylModal()" id="garden-vinyl-btn" style="display:none;">💿 Brisa Mágica</button>
             <button type="button" class="sanctuary-hud-btn" onclick="gardenOpenNoteModal()" id="garden-note-btn" style="display:none;">💌 Carta</button>
@@ -1044,10 +1057,11 @@
 
         <div id="sanctuary-dialogue" class="sanctuary-dialogue" role="status" aria-live="polite">
           <img src="images/sprites/venus_portrait.png" alt="Sailor Venus" width="46" height="54" />
-          <div>
+          <div class="sanctuary-dialogue-body">
             <strong id="sanctuary-speaker">Sailor Venus</strong>
             <p id="sanctuary-dialogue-text"></p>
           </div>
+          <button type="button" id="sanctuary-dialogue-action" class="sanctuary-dialogue-action" hidden></button>
         </div>
 
         <div class="sanctuary-touch" id="sanctuary-touch-controls" data-visible="false" aria-label="Controles táctiles del santuario">
@@ -1096,6 +1110,16 @@
           <div class="maze-touch-actions">
             <button type="button" class="maze-touch-btn primary" id="garden-touch-interact" onclick="gardenInspect()">✨ Usar / Tocar</button>
             <button type="button" class="maze-touch-btn" onclick="returnToSanctuary()">🌸 Salir</button>
+          </div>
+        </div>
+
+        <div class="ship-touch-controls" id="ship-touch-controls" data-visible="false" aria-label="Controles táctiles del Camarote Mugiwara">
+          <div id="ship-joystick" class="maze-joystick" role="application" aria-label="Joystick de movimiento en el camarote">
+            <div id="ship-joystick-knob" class="maze-joystick-knob"></div>
+          </div>
+          <div class="maze-touch-actions">
+            <button type="button" class="maze-touch-btn primary" id="ship-touch-inspect" onclick="shipInspect()">🔥 Hablar con Ace</button>
+            <button type="button" class="maze-touch-btn" onclick="returnToSanctuary()">⚓ Salir</button>
           </div>
         </div>
 
@@ -1153,6 +1177,7 @@
             <div id="sanctuary-start-subjumps" class="sanctuary-start-subjumps">
               <button type="button" class="sanctuary-hud-btn" onclick="enterCaveDirect()">💎 Ir a la Cueva de Zafiros</button>
               <button type="button" class="sanctuary-hud-btn" onclick="enterZenDirect()">🌿 Ir al Vivero de Ana</button>
+              <button type="button" class="sanctuary-hud-btn" onclick="enterShipDirect()">🏴‍☠️ Ir al Camarote de Ace</button>
             </div>
           </div>
         </div>
@@ -1236,6 +1261,26 @@
             <div class="mateo-card-actions">
               <button type="button" class="sanctuary-start-btn" onclick="gardenCloseNoteModal()">🌿 Guardar carta y seguir cuidando mis flores</button>
               <button type="button" class="sanctuary-hud-btn" onclick="returnToSanctuary()">🌸 Volver al Santuario</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="ace-dedication-modal" class="mateo-card-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ace-dedication-title">
+          <div class="mateo-card ace-card">
+            <button type="button" class="mateo-card-close" onclick="shipCloseDedicationModal()" aria-label="Cerrar dedicatoria de Ace">✕</button>
+            <div class="mateo-card-header">
+              <div class="ace-seal" aria-hidden="true">🔥</div>
+              <div>
+                <span class="mateo-card-badge">🏴‍☠️ Camarote Mugiwara · Portgaz D. Ace</span>
+                <h3 id="ace-dedication-title">Para ti, joven Mugiwara</h3>
+              </div>
+            </div>
+            <div class="parchment-body">
+              <p id="ace-dedication-body">Recuerda joven mugiwara, da todo de ti todos los días, eres lo más importante para una persona que conoces muy bien, recuerda descansar, tomar awita, y comer a tus horas. Eres única hermosa y bella dama.</p>
+            </div>
+            <div class="mateo-card-actions">
+              <button type="button" class="sanctuary-start-btn" onclick="shipCloseDedicationModal()">🔥 Seguir en el camarote</button>
+              <button type="button" class="sanctuary-hud-btn" onclick="returnToSanctuary()">⚓ Volver a cubierta</button>
             </div>
           </div>
         </div>

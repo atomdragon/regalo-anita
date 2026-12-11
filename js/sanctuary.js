@@ -97,10 +97,10 @@ const CIELO_MESSAGES = [
 ];
 
 const LUFFY_MESSAGES = [
-  '¡Guau! ¡Soy Luffy, el capitán del Barco de los Mugiwara! 🏴‍☠️',
-  '¡Shishishi~! Qué aventura nadar hasta nuestro barco.',
-  'Luffy vigila el horizonte desde la cubierta moviendo la cola.',
-  '¡Guau, guau! ¿Trajiste carne o quieres navegar por el lago?',
+  '¡Guau! ¡Soy Luffy, el perro capitán del Barco de los Mugiwara! 🐶🏴‍☠️ Adentro del camarote te espera Ace.',
+  '¡Shishishi~! Qué aventura nadar hasta nuestro barco. ¡Guau! Pasa al camarote a saludar a Ace.',
+  'Luffy mueve la cola feliz sobre la cubierta y te invita a pasar al camarote donde está Ace.',
+  '¡Guau, guau! ¿Quieres entrar al camarote? Ace tiene unas palabras muy especiales para ti.',
 ];
 
 const MATEO_CALM_MESSAGES = [
@@ -493,10 +493,12 @@ let hintPath = [];
 
 const sanctuaryGrid = buildSanctuaryCollisionGrid();
 
-let phase = 'maze'; // 'maze' | 'transition' | 'sanctuary' | 'cave' | 'zen'
+let phase = 'maze'; // 'maze' | 'transition' | 'sanctuary' | 'cave' | 'zen' | 'ship'
 let maze3d = null;
 let cave3d = null;
 let zenGarden = null;
+let ship3d = null;
+let lastShipDeckNearby = false;
 let subSceneSeq = 0;
 let portalEntryCooldown = 0;
 let lastVisitedPortal = 'cave';
@@ -898,21 +900,39 @@ function enterSanctuary({ silentWelcome = false } = {}) {
       '¡Bienvenida al Santuario Celeste! Ahí está Caramelo, puedes nadar al lago o visitar a Mateo en el rincón celeste del sur.',
       6.2
     );
+  } else {
+    showDialogue('', '', 0);
   }
   updateHud();
 }
 
 // ================= INTERACCIONES Y DIALOGOS =================
 
-function showDialogue(speaker, text, duration = 4.5) {
+function showDialogue(speaker, text, duration = 4.5, action = null) {
   dialogue.speaker = speaker;
   dialogue.text = text;
   dialogue.timer = duration;
   const box = document.getElementById('sanctuary-dialogue');
   const spEl = document.getElementById('sanctuary-speaker');
   const txEl = document.getElementById('sanctuary-dialogue-text');
+  const actBtn = document.getElementById('sanctuary-dialogue-action');
   if (spEl) spEl.textContent = speaker;
   if (txEl) txEl.textContent = text;
+  if (actBtn) {
+    if (action && action.label && typeof action.onClick === 'function') {
+      actBtn.textContent = action.label;
+      actBtn.onclick = () => {
+        dialogue.timer = 0;
+        if (box) box.classList.remove('visible');
+        actBtn.hidden = true;
+        action.onClick();
+      };
+      actBtn.hidden = false;
+    } else {
+      actBtn.onclick = null;
+      actBtn.hidden = true;
+    }
+  }
   if (box) box.classList.toggle('visible', Boolean(text));
 }
 
@@ -922,7 +942,12 @@ function updateDialogue(dt) {
     if (dialogue.timer <= 0) {
       dialogue.timer = 0;
       const box = document.getElementById('sanctuary-dialogue');
+      const actBtn = document.getElementById('sanctuary-dialogue-action');
       if (box) box.classList.remove('visible');
+      if (actBtn) {
+        actBtn.onclick = null;
+        actBtn.hidden = true;
+      }
     }
   }
 }
@@ -1056,7 +1081,11 @@ function triggerInteract() {
     spawnBurst(luffy.x, luffy.y - 12, 16, '#facc15', 9, 'heart');
     const msg = LUFFY_MESSAGES[luffyMsgIdx % LUFFY_MESSAGES.length];
     luffyMsgIdx += 1;
-    showDialogue('Luffy 🏴‍☠️🐶', msg, 4.6);
+    showDialogue('Luffy 🐶🏴‍☠️', msg, 10.0, {
+      label: '🚪 Entrar al camarote',
+      onClick: () => enterShipDirect(),
+    });
+    updateHud();
   } else if (dCielo <= 125 && dCielo <= dCaramelo && dCielo <= dMew + 25) {
     venus.resting = false;
     venus.cheerTimer = 0.9;
@@ -1454,6 +1483,12 @@ function stepSanctuaryCompanions(dt) {
   stepCieloCompanion(dt);
   stepLuffyCompanion(dt);
   stepMateo(mateo, dt, venus);
+
+  const shipNearby = Math.hypot(venus.x - SHIP.x, venus.y - SHIP.y) <= 135;
+  if (shipNearby !== lastShipDeckNearby) {
+    lastShipDeckNearby = shipNearby;
+    updateHud();
+  }
 }
 
 function stepLuffyCompanion(dt) {
@@ -1466,7 +1501,7 @@ function stepLuffyCompanion(dt) {
     spawnBurst(luffy.x, luffy.y - 12, 18, '#facc15', 12, 'star');
     showDialogue(
       'Sailor Venus ✨',
-      '¡Mira! ¡Es Luffy en el Barco de los Mugiwara! Puedes subir a cubierta a saludarlo.',
+      '¡Mira! ¡Es Luffy, el perrito del Barco de los Mugiwara! Puedes saludarlo para entrar al camarote.',
       5.5
     );
   }
@@ -2619,6 +2654,10 @@ function loop(now) {
     simTime += dt;
     updateDialogue(dt);
     zenGarden?.update(dt);
+  } else if (phase === 'ship') {
+    simTime += dt;
+    updateDialogue(dt);
+    ship3d?.update(dt);
   } else if (phase === 'maze' || phase === 'transition') {
     simTime += dt;
     updateDialogue(dt);
@@ -2655,6 +2694,10 @@ function updateHud() {
   const skipHudBtn = document.getElementById('maze-skip-btn');
   const caveBtn = document.getElementById('sanctuary-cave-btn');
   const zenBtn = document.getElementById('sanctuary-zen-btn');
+  const shipBtn = document.getElementById('sanctuary-ship-btn');
+  const shipDedicationBtn = document.getElementById('ship-dedication-btn');
+  const shipReticle = document.getElementById('ship-reticle');
+  const shipTouchEl = document.getElementById('ship-touch-controls');
   const caveLightingBtn = document.getElementById('cave-lighting-btn');
   const caveProgressPill = document.getElementById('cave-progress-pill');
   const caveReticle = document.getElementById('cave-reticle');
@@ -2680,11 +2723,13 @@ function updateHud() {
         ? '💎 Invernadero · Cueva de Zafiros'
         : phase === 'zen'
           ? '🌿 Vivero Acuático 3D · Ana'
-          : phase === 'sanctuary'
-            ? '🌸 Santuario Celeste · Mew & Caramelo'
-            : phase === 'transition'
-              ? '✨ Entrando al Santuario Celeste...'
-              : '🌑 Laberinto 3D · Encuentra a Mew';
+          : phase === 'ship'
+            ? '🏴‍☠️ Camarote Mugiwara · Portgaz D. Ace'
+            : phase === 'sanctuary'
+              ? '🌸 Santuario Celeste · Mew & Caramelo'
+              : phase === 'transition'
+                ? '✨ Entrando al Santuario Celeste...'
+                : '🌑 Laberinto 3D · Encuentra a Mew';
   }
   if (atmoBtn) {
     atmoBtn.textContent = ATMO_LABELS[ATMOSPHERES[atmosphereIdx]];
@@ -2695,6 +2740,12 @@ function updateHud() {
   if (mazeStatusEl) mazeStatusEl.style.display = phase === 'maze' ? 'flex' : 'none';
   if (caveBtn) caveBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
   if (zenBtn) zenBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
+  if (shipBtn) {
+    const nearShip = Math.hypot(venus.x - SHIP.x, venus.y - SHIP.y) <= 135;
+    shipBtn.style.display = phase === 'sanctuary' && (nearShip || luffy.discovered || shared.shipCabin?.aceMet) ? 'inline-flex' : 'none';
+  }
+  if (shipDedicationBtn) shipDedicationBtn.style.display = phase === 'ship' ? 'inline-flex' : 'none';
+  if (shipReticle) shipReticle.classList.toggle('visible', phase === 'ship');
   if (caveLightingBtn) caveLightingBtn.style.display = phase === 'cave' ? 'inline-flex' : 'none';
   if (caveProgressPill) caveProgressPill.style.display = phase === 'cave' ? 'inline-flex' : 'none';
   if (caveReticle) caveReticle.classList.toggle('visible', phase === 'cave');
@@ -2705,7 +2756,10 @@ function updateHud() {
   if (gardenReticle) gardenReticle.classList.toggle('visible', phase === 'zen');
   if (gardenToolbar) gardenToolbar.classList.toggle('active', phase === 'zen');
   if (stageWrap) stageWrap.classList.toggle('garden-active', phase === 'zen');
-  if (backBtn) backBtn.style.display = phase === 'cave' || phase === 'zen' ? 'inline-flex' : 'none';
+  if (backBtn) {
+    backBtn.style.display = phase === 'cave' || phase === 'zen' || phase === 'ship' ? 'inline-flex' : 'none';
+    backBtn.textContent = phase === 'ship' ? '⚓ Volver a cubierta' : '🌸 Volver al Santuario';
+  }
   if (restBtn) {
     restBtn.style.display = phase === 'sanctuary' ? 'inline-flex' : 'none';
     restBtn.textContent = venus.resting ? '🌸 Levantarme (C)' : '🌸 Descansar (C)';
@@ -2715,6 +2769,7 @@ function updateHud() {
   if (mazeTouchEl) mazeTouchEl.dataset.visible = phase === 'maze' && started && !controlsModalOpen ? 'true' : 'false';
   if (caveTouchEl) caveTouchEl.dataset.visible = phase === 'cave' && started && !controlsModalOpen ? 'true' : 'false';
   if (gardenTouchEl) gardenTouchEl.dataset.visible = phase === 'zen' && started && !controlsModalOpen ? 'true' : 'false';
+  if (shipTouchEl) shipTouchEl.dataset.visible = phase === 'ship' && started && !controlsModalOpen ? 'true' : 'false';
   if (subjumps) subjumps.classList.toggle('visible', Boolean(shared.mazeCompleted));
   if (directBtn) {
     directBtn.style.display = 'inline-flex';
@@ -2821,8 +2876,18 @@ export function mount() {
         return;
       }
 
+      if (Math.hypot(wx - luffy.x, wy - (luffy.y - 20)) < 48 || Math.hypot(wx - SHIP.x, wy - SHIP.y) < 54) {
+        if (Math.hypot(venus.x - luffy.x, venus.y - luffy.y) <= 115) {
+          triggerInteract();
+        } else {
+          moveTarget = { x: SHIP.x + 10, y: SHIP.y + 18 };
+          spawnBurst(wx, wy, 8, '#facc15', 6, 'star');
+          showDialogue('Sailor Venus', 'Voy subiendo al Barco de los Mugiwara para saludar a Luffy...', 2.6);
+        }
+        return;
+      }
+
       if (Math.hypot(wx - caramelo.x, wy - (caramelo.y - 20)) < 48 ||
-          Math.hypot(wx - luffy.x, wy - (luffy.y - 20)) < 48 ||
           (cielo.discovered && Math.hypot(wx - cielo.x, wy - (cielo.y - 18)) < 48) ||
           Math.hypot(wx - mew.x, wy - (mew.y - 16)) < 42) {
         triggerInteract();
@@ -2910,6 +2975,7 @@ export function mount() {
         if (phase === 'maze') music.startMazeTension();
         else if (phase === 'cave') music.startCaveMusic();
         else if (phase === 'zen') music.playVinylTrack(getSharedState().garden3d.activeRecord);
+        else if (phase === 'ship') music.startShipMusic();
         else music.start();
       }
     }
@@ -2956,6 +3022,8 @@ export function dispose() {
   cave3d = null;
   zenGarden?.dispose();
   zenGarden = null;
+  ship3d?.dispose();
+  ship3d = null;
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = 0;
@@ -3022,6 +3090,9 @@ export function handleEscape() {
   if (phase === 'zen' && zenGarden?.handleEscape?.()) {
     return true;
   }
+  if (phase === 'ship' && ship3d?.handleEscape?.()) {
+    return true;
+  }
   if (started && controlsModalOpen) {
     setStartOverlayVisible(false);
     updateHud();
@@ -3072,9 +3143,12 @@ export function enterSanctuaryDirect() {
   cave3d = null;
   zenGarden?.dispose();
   zenGarden = null;
+  ship3d?.dispose();
+  ship3d = null;
   music.stopMazeTension(250);
   music.stopCaveMusic(250);
   music.stopZenThemeTrack(250);
+  music.stopShipMusic(250);
   enterSanctuary();
   music.start();
 }
@@ -3094,6 +3168,8 @@ export async function enterCaveDirect() {
   maze3d = null;
   zenGarden?.dispose();
   zenGarden = null;
+  ship3d?.dispose();
+  ship3d = null;
 
   const { createCave3DController } = await import('./cave3d.js?v=20261207-1');
   if (token !== subSceneSeq) return;
@@ -3130,6 +3206,8 @@ export async function enterZenDirect() {
   maze3d = null;
   cave3d?.dispose();
   cave3d = null;
+  ship3d?.dispose();
+  ship3d = null;
 
   const { createZenGardenController } = await import('./zen-garden.js?v=20261207-1');
   if (token !== subSceneSeq) return;
@@ -3145,12 +3223,53 @@ export async function enterZenDirect() {
   updateHud();
 }
 
+export async function enterShipDirect() {
+  const token = ++subSceneSeq;
+  started = true;
+  setStartOverlayVisible(false);
+  setMateoCardVisible(false);
+  keys.clear();
+  touchVec.x = 0;
+  touchVec.y = 0;
+  moveTarget = null;
+  lastVisitedPortal = 'ship';
+  luffy.discovered = true;
+
+  maze3d?.dispose();
+  maze3d = null;
+  cave3d?.dispose();
+  cave3d = null;
+  zenGarden?.dispose();
+  zenGarden = null;
+
+  const { createShip3DController } = await import('./ship3d.js?v=20261207-1');
+  if (token !== subSceneSeq) return;
+
+  phase = 'ship';
+  setSubScene('ship');
+  ship3d?.dispose();
+  ship3d = createShip3DController({
+    onDialogue: (speaker, text, dur) => showDialogue(speaker, text, dur),
+    onExitShip: () => returnToSanctuary(),
+  });
+  ship3d.mount(document.querySelector('.sanctuary-stage-wrap'));
+  music.startShipMusic();
+  showDialogue(
+    'Camarote de los Mugiwara 🔥',
+    'Acércate a Portgaz D. Ace y tócalo (o pulsa E) para leer su mensaje especial.',
+    5.4
+  );
+  updateHud();
+}
+
 export function returnToSanctuary() {
   subSceneSeq += 1;
   cave3d?.dispose();
   cave3d = null;
   zenGarden?.dispose();
   zenGarden = null;
+  ship3d?.dispose();
+  ship3d = null;
   portalEntryCooldown = 1.8;
 
   phase = 'sanctuary';
@@ -3165,6 +3284,10 @@ export function returnToSanctuary() {
     venus.x = ZEN_PORTAL.x;
     venus.y = ZEN_PORTAL.y - 62;
     venus.dir = 'up';
+  } else if (lastVisitedPortal === 'ship') {
+    venus.x = SHIP.x - 16;
+    venus.y = SHIP.y + 22;
+    venus.dir = 'down';
   }
   cam.x = venus.x - viewW / 2;
   cam.y = venus.y - viewH / 2;
@@ -3177,7 +3300,11 @@ export function returnToSanctuary() {
   });
   music.setScenePhase('sanctuary');
   music.start();
-  showDialogue('Mew ✨', 'De vuelta en la pradera celeste~', 2.8);
+  if (lastVisitedPortal === 'ship') {
+    showDialogue('Luffy 🐶🏴‍☠️', '¡Guau~! Qué alegría verte salir sonriendo del camarote.', 3.4);
+  } else {
+    showDialogue('Mew ✨', 'De vuelta en la pradera celeste~', 2.8);
+  }
   updateHud();
 }
 
@@ -3208,6 +3335,9 @@ export function gardenCloseVinylModal() { return zenGarden?.closeVinylModal?.();
 export function gardenOpenNoteModal() { return zenGarden?.openNoteModal?.(); }
 export function gardenCloseNoteModal() { return zenGarden?.closeNoteModal?.(); }
 export function gardenInspect() { return zenGarden?.inspectFocused?.(); }
+export function shipInspect() { return phase === 'ship' ? (ship3d?.inspectFocused?.() ?? false) : false; }
+export function shipOpenDedicationModal() { return ship3d?.openDedicationModal?.(); }
+export function shipCloseDedicationModal() { return ship3d?.closeDedicationModal?.(); }
 
 export function toggleControlsOverlay() {
   if (!started) return;
@@ -3246,6 +3376,8 @@ export function capture() {
     href = cave3d?.capture();
   } else if (phase === 'zen') {
     href = zenGarden?.capture();
+  } else if (phase === 'ship') {
+    href = ship3d?.capture();
   } else if (canvas) {
     href = canvas.toDataURL('image/png');
   }
@@ -3255,9 +3387,11 @@ export function capture() {
     ? 'cueva-zafiros.png'
     : phase === 'zen'
       ? 'vivero-acuatico-ana.png'
-      : phase === 'sanctuary'
-        ? 'santuario-celeste.png'
-        : 'laberinto-de-mew.png';
+      : phase === 'ship'
+        ? 'camarote-mugiwara-ace.png'
+        : phase === 'sanctuary'
+          ? 'santuario-celeste.png'
+          : 'laberinto-de-mew.png';
   a.href = href;
   a.click();
 }

@@ -114,10 +114,17 @@ export function createInitialGarden3dState() {
   };
 }
 
+export function createInitialShipCabin() {
+  return {
+    aceMet: false,
+    dedicationRead: false,
+  };
+}
+
 export function createInitialSharedState() {
   return {
     activeScene: 'home',
-    subScene: 'maze', // 'maze' | 'transition' | 'sanctuary' | 'cave' | 'zen' | 'garden'
+    subScene: 'maze', // 'maze' | 'transition' | 'sanctuary' | 'cave' | 'zen' | 'garden' | 'ship'
     inputMode: 'keyboard-mouse',
     mazeCompleted: false,
     mazeUnlockedAt: null,
@@ -126,6 +133,7 @@ export function createInitialSharedState() {
     caveOrnaments: createInitialCaveOrnaments(),
     zenGarden: createInitialZenGarden(),
     garden3d: createInitialGarden3dState(),
+    shipCabin: createInitialShipCabin(),
   };
 }
 
@@ -177,6 +185,13 @@ function safeCloneGarden3d(garden) {
   };
 }
 
+function safeCloneShipCabin(ship) {
+  return {
+    aceMet: Boolean(ship?.aceMet),
+    dedicationRead: Boolean(ship?.dedicationRead),
+  };
+}
+
 function migrateLegacyZenToRecord(theme) {
   if (theme === 'queen') return 'spread-your-wings';
   if (theme === 'chiikawa') return 'hitorigotsu';
@@ -220,6 +235,7 @@ function persistToStorage() {
       caveOrnaments: safeCloneCave(state.caveOrnaments),
       zenGarden: safeCloneZen(state.zenGarden),
       garden3d: safeCloneGarden3d(state.garden3d),
+      shipCabin: safeCloneShipCabin(state.shipCabin),
     };
     store.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
@@ -324,6 +340,11 @@ function hydrateStateFromStorage(base) {
       // Migracion limpia desde el Jardin Zen 2D: conserva el disco predilecto y deja todas las macetas listas para plantar
       base.garden3d.activeRecord = migrateLegacyZenToRecord(parsed.zenGarden.activeTheme);
     }
+
+    if (parsed.shipCabin && typeof parsed.shipCabin === 'object') {
+      base.shipCabin.aceMet = Boolean(parsed.shipCabin.aceMet);
+      base.shipCabin.dedicationRead = Boolean(parsed.shipCabin.dedicationRead);
+    }
   } catch {
     return createInitialSharedState();
   }
@@ -345,6 +366,7 @@ function snapshot() {
     caveOrnaments: safeCloneCave(state.caveOrnaments),
     zenGarden: safeCloneZen(state.zenGarden),
     garden3d: safeCloneGarden3d(state.garden3d),
+    shipCabin: safeCloneShipCabin(state.shipCabin),
   };
 }
 
@@ -367,7 +389,7 @@ export function setActiveScene(sceneName) {
 }
 
 export function setSubScene(subName) {
-  const allowed = ['maze', 'transition', 'sanctuary', 'cave', 'zen', 'garden'];
+  const allowed = ['maze', 'transition', 'sanctuary', 'cave', 'zen', 'garden', 'ship'];
   if (!allowed.includes(subName) || state.subScene === subName) return state.subScene;
   state.subScene = subName;
   notifySubscribers();
@@ -561,6 +583,31 @@ export function cycleGardenPotStyle() {
 
 export function markGardenNoteRead() {
   return updateGarden3d({ noteRead: true }).noteRead;
+}
+
+export function markShipAceMet() {
+  if (state.shipCabin.aceMet) return true;
+  state.shipCabin.aceMet = true;
+  persistToStorage();
+  notifySubscribers();
+  return true;
+}
+
+export function markShipDedicationRead() {
+  let changed = false;
+  if (!state.shipCabin.aceMet) {
+    state.shipCabin.aceMet = true;
+    changed = true;
+  }
+  if (!state.shipCabin.dedicationRead) {
+    state.shipCabin.dedicationRead = true;
+    changed = true;
+  }
+  if (changed) {
+    persistToStorage();
+    notifySubscribers();
+  }
+  return true;
 }
 
 export function updateSharedState(patch) {
