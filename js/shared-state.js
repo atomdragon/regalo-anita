@@ -118,6 +118,9 @@ export function createInitialShipCabin() {
   return {
     aceMet: false,
     dedicationRead: false,
+    zoroMet: false,
+    perlaPetted: false,
+    letterFound: false,
   };
 }
 
@@ -189,6 +192,9 @@ function safeCloneShipCabin(ship) {
   return {
     aceMet: Boolean(ship?.aceMet),
     dedicationRead: Boolean(ship?.dedicationRead),
+    zoroMet: Boolean(ship?.zoroMet),
+    perlaPetted: Boolean(ship?.perlaPetted),
+    letterFound: Boolean(ship?.letterFound),
   };
 }
 
@@ -344,6 +350,9 @@ function hydrateStateFromStorage(base) {
     if (parsed.shipCabin && typeof parsed.shipCabin === 'object') {
       base.shipCabin.aceMet = Boolean(parsed.shipCabin.aceMet);
       base.shipCabin.dedicationRead = Boolean(parsed.shipCabin.dedicationRead);
+      base.shipCabin.zoroMet = Boolean(parsed.shipCabin.zoroMet);
+      base.shipCabin.perlaPetted = Boolean(parsed.shipCabin.perlaPetted);
+      base.shipCabin.letterFound = Boolean(parsed.shipCabin.letterFound);
     }
   } catch {
     return createInitialSharedState();
@@ -607,6 +616,30 @@ export function markShipDedicationRead() {
     persistToStorage();
     notifySubscribers();
   }
+  return true;
+}
+
+export function markShipZoroMet() {
+  if (state.shipCabin.zoroMet) return true;
+  state.shipCabin.zoroMet = true;
+  persistToStorage();
+  notifySubscribers();
+  return true;
+}
+
+export function markShipPerlaPetted() {
+  if (state.shipCabin.perlaPetted) return true;
+  state.shipCabin.perlaPetted = true;
+  persistToStorage();
+  notifySubscribers();
+  return true;
+}
+
+export function markShipLetterFound() {
+  if (state.shipCabin.letterFound) return true;
+  state.shipCabin.letterFound = true;
+  persistToStorage();
+  notifySubscribers();
   return true;
 }
 

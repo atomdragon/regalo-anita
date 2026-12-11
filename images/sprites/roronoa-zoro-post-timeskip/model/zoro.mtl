@@ -1,0 +1,31 @@
+# Wavefront MTL para Roronoa Zoro (post-timeskip)
+
+newmtl 11027_01_Body
+Kd 0.85 0.85 0.85
+d 1
+map_Kd 11027_01_Body_BC.png
+
+newmtl 11027_Body
+Kd 0.85 0.85 0.85
+d 1
+map_Kd 11027_Body_BC.png
+
+newmtl 11027_Face
+Kd 0.85 0.85 0.85
+d 1
+map_Kd 11027_Face_BC.png
+
+newmtl 11027_Weapon
+Kd 0.85 0.85 0.85
+d 1
+map_Kd 11027_Weapon_BC.png
+
+newmtl 11027_01_Weapon
+Kd 0.85 0.85 0.85
+d 1
+map_Kd 11027_01_Weapon_BC.png
+
+newmtl 11027_02_Weapon
+Kd 0.85 0.85 0.85
+d 1
+map_Kd 11027_02_Weapon_BC.png

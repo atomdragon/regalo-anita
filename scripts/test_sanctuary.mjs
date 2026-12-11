@@ -25,6 +25,9 @@ import {
   markMazeCompleted,
   markShipAceMet,
   markShipDedicationRead,
+  markShipLetterFound,
+  markShipPerlaPetted,
+  markShipZoroMet,
   resetMazeProgress,
   resetSharedStateForTest,
   setActiveScene,
@@ -84,14 +87,24 @@ import {
 } from '../js/garden-core.js';
 import {
   ACE_DEDICATION,
+  LOWER_SHIP_CONFIG,
   SHIP_CONFIG,
+  SHIP_HIDDEN_LETTER,
   SHIP_TARGETS,
+  STAIR_CONFIG,
+  computeStairElevation,
   createShipSimulation,
   findFocusedShipTarget,
   resolveCircleShipCollision,
   stepShipSimulation,
+  toggleShipFloor,
 } from '../js/ship-core.js';
 import { parseMtlText, parseObjText } from '../js/obj-mtl-loader.js';
+import {
+  decodeBase64DataUri,
+  parseGltfMetadataSummary,
+  readAccessorTypedArray,
+} from '../js/gltf-lite-loader.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -673,16 +686,150 @@ test('shared-state persists shipCabin state and ambient-music ship track degrade
   setStorageAdapter(mockStorage);
   resetSharedStateForTest({ clearStorage: true });
 
-  assert.deepEqual(getSharedState().shipCabin, { aceMet: false, dedicationRead: false });
+  assert.deepEqual(getSharedState().shipCabin, {
+    aceMet: false,
+    dedicationRead: false,
+    zoroMet: false,
+    perlaPetted: false,
+    letterFound: false,
+  });
   setSubScene('ship');
   assert.equal(getSharedState().subScene, 'ship');
 
   markShipDedicationRead();
   markShipAceMet();
+  markShipZoroMet();
+  markShipPerlaPetted();
+  markShipLetterFound();
   resetSharedStateForTest({ clearStorage: false });
-  assert.deepEqual(getSharedState().shipCabin, { aceMet: true, dedicationRead: true });
+  assert.deepEqual(getSharedState().shipCabin, {
+    aceMet: true,
+    dedicationRead: true,
+    zoroMet: true,
+    perlaPetted: true,
+    letterFound: true,
+  });
+
+  // Retrocompatibilidad con estado guardado previo sin campos de planta baja
+  mockStorage.setItem('rincon-celeste-state-v1', JSON.stringify({
+    version: 2,
+    shipCabin: { aceMet: true, dedicationRead: false },
+  }));
+  resetSharedStateForTest({ clearStorage: false });
+  assert.deepEqual(getSharedState().shipCabin, {
+    aceMet: true,
+    dedicationRead: false,
+    zoroMet: false,
+    perlaPetted: false,
+    letterFound: false,
+  });
   setStorageAdapter(null);
 
   assert.equal(music.startShipMusic(), false);
   music.stopShipMusic(180);
+});
+
+test('ship-core lower deck: walkable stairs, Zoro/Perla focus, hidden barrel occlusion, and exact letter', () => {
+  assert.equal(
+    SHIP_HIDDEN_LETTER.body,
+    'Hoy viernes once deseo encontrarte, tomarte de las manos y no soltarte. Hoy quiero encontrarte y abrazarte, susurrarte que quiero estar a tu lado y ahí por siempre quedarme.'
+  );
+  assert.ok(SHIP_TARGETS.some((t) => t.id === 'roronoa_zoro' && t.floor === 'lower'));
+  assert.ok(SHIP_TARGETS.some((t) => t.id === 'perla_dog' && t.floor === 'lower'));
+  assert.ok(SHIP_TARGETS.some((t) => t.id === 'hidden_barrel' && t.floor === 'lower'));
+
+  const sim = createShipSimulation();
+  assert.equal(sim.player.floor, 'upper');
+  assert.equal(sim.player.y, 0);
+
+  // Caminar desde boca superior de escalera (3.12, 0.50) mirando hacia +Z hasta planta baja
+  sim.player.x = 3.12;
+  sim.player.z = 0.50;
+  sim.player.yaw = Math.PI; // forward = (0, +1)
+  for (let i = 0; i < 40; i++) {
+    stepShipSimulation(sim, 0.05, { forward: 1 });
+  }
+  assert.equal(sim.player.floor, 'lower');
+  assert.equal(sim.player.y, LOWER_SHIP_CONFIG.FLOOR_Y);
+  assert.ok(sim.player.z > STAIR_CONFIG.z1);
+
+  // En planta baja, pasar por (0, 4.7) NO debe disparar exitDoor
+  sim.portalGrace = 0;
+  sim.player.x = 0;
+  sim.player.z = SHIP_CONFIG.EXIT_DOOR.z;
+  stepShipSimulation(sim, 0.05, {});
+  assert.equal(sim.events.some((e) => e.type === 'exitDoor'), false);
+
+  // Volver a subir caminando por la escalera desde el descanso inferior (3.12, 4.45) mirando -Z
+  sim.player.x = 3.12;
+  sim.player.z = 4.45;
+  sim.player.yaw = 0;
+  for (let i = 0; i < 40; i++) {
+    stepShipSimulation(sim, 0.05, { forward: 1 });
+  }
+  assert.equal(sim.player.floor, 'upper');
+  assert.equal(sim.player.y, 0);
+  assert.equal(computeStairElevation(STAIR_CONFIG.z0), STAIR_CONFIG.topY);
+  assert.equal(computeStairElevation(STAIR_CONFIG.z1), STAIR_CONFIG.bottomY);
+
+  // Atajo toggleShipFloor cambia entre planta alta y bodega
+  assert.equal(toggleShipFloor(sim), 'lower');
+  assert.equal(sim.player.floor, 'lower');
+
+  // En bodega: enfocar a Zoro y a Perla
+  sim.player.x = -0.55;
+  sim.player.z = 0.2;
+  sim.player.yaw = 0;
+  assert.equal(findFocusedShipTarget(sim)?.id, 'roronoa_zoro');
+
+  sim.player.x = 1.55;
+  sim.player.z = 0.1;
+  sim.player.yaw = 0;
+  assert.equal(findFocusedShipTarget(sim)?.id, 'perla_dog');
+
+  // Barril escondido NO se enfoca a traves del muro de cajas (z = -2.3)
+  sim.player.x = -3.4;
+  sim.player.z = -2.3;
+  sim.player.yaw = 0.12;
+  assert.notEqual(findFocusedShipTarget(sim)?.id, 'hidden_barrel');
+
+  // Al rodear detras de las cajas (z = -4.6), si enfoca el barril escondido
+  sim.player.x = -2.55;
+  sim.player.z = -4.75;
+  sim.player.yaw = Math.atan2(2.55 - 3.75, -(-5.15 - (-4.75))) * -1;
+  assert.equal(findFocusedShipTarget(sim)?.id, 'hidden_barrel');
+});
+
+test('Zoro, Carta de Santa y Perla glTF se parsean completamente offline', () => {
+  const zoroMtl = fs.readFileSync(path.join(ROOT, 'images/sprites/roronoa-zoro-post-timeskip/model/zoro.mtl'), 'utf8');
+  const zoroObj = fs.readFileSync(path.join(ROOT, 'images/sprites/roronoa-zoro-post-timeskip/model/zoro.obj'), 'utf8');
+  const zoroMtls = parseMtlText(zoroMtl);
+  assert.equal(zoroMtls.size, 6);
+  for (const m of zoroMtls.values()) {
+    assert.ok(m.mapKd);
+    assert.equal(fs.existsSync(path.join(ROOT, 'images/sprites/roronoa-zoro-post-timeskip/textures', m.mapKd)), true);
+  }
+  const zoroBuckets = parseObjText(zoroObj, { relaxPose: false });
+  let zoroTris = 0;
+  for (const b of zoroBuckets.values()) zoroTris += b.pos.length / 9;
+  assert.ok(zoroTris >= 20000);
+
+  const letterMtl = fs.readFileSync(path.join(ROOT, 'images/sprites/letter-for-santa/model/letter.mtl'), 'utf8');
+  const letterObj = fs.readFileSync(path.join(ROOT, 'images/sprites/letter-for-santa/model/letter.obj'), 'utf8');
+  const letterMtls = parseMtlText(letterMtl);
+  assert.equal(letterMtls.size, 1);
+  assert.equal(fs.existsSync(path.join(ROOT, 'images/sprites/letter-for-santa/model', letterMtls.get('santa_mail_mat').mapKd)), true);
+  const letterBuckets = parseObjText(letterObj, { relaxPose: false });
+  let letterTris = 0;
+  for (const b of letterBuckets.values()) letterTris += b.pos.length / 9;
+  assert.equal(letterTris, 666);
+
+  const dogGltf = JSON.parse(fs.readFileSync(path.join(ROOT, 'images/sprites/stylized-dog/source/model.gltf'), 'utf8'));
+  const summary = parseGltfMetadataSummary(dogGltf);
+  assert.equal(summary.nodeCount, 62);
+  assert.equal(summary.meshCount, 32);
+  assert.deepEqual(summary.animationNames, ['Sitting', 'Dog_Digs', 'Breathes_Blinks']);
+  const buf = decodeBase64DataUri(dogGltf.buffers[0].uri);
+  const posArr = readAccessorTypedArray(dogGltf, [buf], dogGltf.meshes[0].primitives[0].attributes.POSITION);
+  assert.ok(posArr instanceof Float32Array && posArr.length === 72);
 });

@@ -2695,7 +2695,9 @@ function updateHud() {
   const caveBtn = document.getElementById('sanctuary-cave-btn');
   const zenBtn = document.getElementById('sanctuary-zen-btn');
   const shipBtn = document.getElementById('sanctuary-ship-btn');
+  const shipDeckBtn = document.getElementById('ship-deck-btn');
   const shipDedicationBtn = document.getElementById('ship-dedication-btn');
+  const shipLetterBtn = document.getElementById('ship-letter-btn');
   const shipReticle = document.getElementById('ship-reticle');
   const shipTouchEl = document.getElementById('ship-touch-controls');
   const caveLightingBtn = document.getElementById('cave-lighting-btn');
@@ -2724,7 +2726,9 @@ function updateHud() {
         : phase === 'zen'
           ? '🌿 Vivero Acuático 3D · Ana'
           : phase === 'ship'
-            ? '🏴‍☠️ Camarote Mugiwara · Portgaz D. Ace'
+            ? (ship3d?.getFloor?.() === 'lower'
+              ? '⚓ Bodega Mugiwara · Zoro & Perla'
+              : '🏴‍☠️ Camarote Mugiwara · Planta Alta')
             : phase === 'sanctuary'
               ? '🌸 Santuario Celeste · Mew & Caramelo'
               : phase === 'transition'
@@ -2744,7 +2748,14 @@ function updateHud() {
     const nearShip = Math.hypot(venus.x - SHIP.x, venus.y - SHIP.y) <= 135;
     shipBtn.style.display = phase === 'sanctuary' && (nearShip || luffy.discovered || shared.shipCabin?.aceMet) ? 'inline-flex' : 'none';
   }
+  if (shipDeckBtn) {
+    shipDeckBtn.style.display = phase === 'ship' ? 'inline-flex' : 'none';
+    shipDeckBtn.textContent = ship3d?.getFloor?.() === 'lower' ? '⬆ Subir al Camarote' : '⬇ Ir a Bodega';
+  }
   if (shipDedicationBtn) shipDedicationBtn.style.display = phase === 'ship' ? 'inline-flex' : 'none';
+  if (shipLetterBtn) {
+    shipLetterBtn.style.display = phase === 'ship' && shared.shipCabin?.letterFound ? 'inline-flex' : 'none';
+  }
   if (shipReticle) shipReticle.classList.toggle('visible', phase === 'ship');
   if (caveLightingBtn) caveLightingBtn.style.display = phase === 'cave' ? 'inline-flex' : 'none';
   if (caveProgressPill) caveProgressPill.style.display = phase === 'cave' ? 'inline-flex' : 'none';
@@ -3251,13 +3262,15 @@ export async function enterShipDirect() {
   ship3d = createShip3DController({
     onDialogue: (speaker, text, dur) => showDialogue(speaker, text, dur),
     onExitShip: () => returnToSanctuary(),
+    onFloorChange: () => updateHud(),
+    onLetterFound: () => updateHud(),
   });
   ship3d.mount(document.querySelector('.sanctuary-stage-wrap'));
   music.startShipMusic();
   showDialogue(
     'Camarote de los Mugiwara 🔥',
-    'Acércate a Portgaz D. Ace y tócalo (o pulsa E) para leer su mensaje especial.',
-    5.4
+    'Habla con Ace o baja por las escaleras de madera a la planta baja para ver a Zoro, Perla y su secreto.',
+    5.8
   );
   updateHud();
 }
@@ -3338,6 +3351,9 @@ export function gardenInspect() { return zenGarden?.inspectFocused?.(); }
 export function shipInspect() { return phase === 'ship' ? (ship3d?.inspectFocused?.() ?? false) : false; }
 export function shipOpenDedicationModal() { return ship3d?.openDedicationModal?.(); }
 export function shipCloseDedicationModal() { return ship3d?.closeDedicationModal?.(); }
+export function shipOpenLetterModal() { return ship3d?.openLetterModal?.(); }
+export function shipCloseLetterModal() { return ship3d?.closeLetterModal?.(); }
+export function shipToggleDeck() { return ship3d?.toggleDeck?.(); }
 
 export function toggleControlsOverlay() {
   if (!started) return;

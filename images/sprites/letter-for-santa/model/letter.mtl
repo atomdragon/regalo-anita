@@ -1,0 +1,5 @@
+# Wavefront MTL para Carta de Santa
+newmtl santa_mail_mat
+Kd 0.95 0.95 0.95
+d 1
+map_Kd letter_albedo.png

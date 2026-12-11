@@ -16,6 +16,8 @@ Este índice es el punto de entrada autorizado del registro de decisiones arquit
 - [0010 — Persistencia local, salto amigable del laberinto, modo mobile y ciclo de vida](0010-persistencia-salto-y-mobile-first.md): aceptada.
 - [0011 — Invernadero / Cueva de Zafiros en primera persona 3D](0011-cueva-zafiros-primera-persona.md): aceptada.
 - [0013 — Vivero Acuático 3D de Ana](0013-vivero-3d-ana.md): aceptada; reemplaza a 0012.
+- [0014 — Camarote 3D del Barco de los Mugiwara con Portgaz D. Ace](0014-camarote-mugiwara-ace-3d.md): aceptada.
+- [0015 — Planta Baja del Barco Mugiwara con Zoro, Perla y Carta Escondida](0015-planta-baja-zoro-perla-carta.md): aceptada.
 
 ## Reemplazadas / obsoletas
 
