@@ -657,6 +657,10 @@ test('obj-mtl-loader parses extracted Ace OBJ/MTL offline and relaxes T-pose bou
   }
   assert.equal(tris, 22769);
   assert.ok(maxX - minX < 100, 'Relaxed arm pose should narrow width from ~193 T-pose');
+
+  const loaderSrc = fs.readFileSync(path.join(ROOT, 'js/obj-mtl-loader.js'), 'utf8');
+  assert.match(loaderSrc, /RepeatWrapping/, 'Loader must use RepeatWrapping for negative V coordinates in ace.obj');
+  assert.doesNotMatch(loaderSrc, /ClampToEdgeWrapping/);
 });
 
 test('shared-state persists shipCabin state and ambient-music ship track degrades gracefully in Node', () => {

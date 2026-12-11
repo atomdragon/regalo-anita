@@ -744,7 +744,7 @@ export function createShip3DController(callbacks = {}) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxPixelRatio));
     renderer.shadowMap.enabled = false;
     renderer.toneMapping = T.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.12;
 
     scene = new T.Scene();
     scene.background = new T.Color(0x1f140d);
@@ -755,14 +755,14 @@ export function createShip3DController(callbacks = {}) {
     camera.position.set(sim.player.x, SHIP_CONFIG.EYE_HEIGHT, sim.player.z);
 
     // 3 luces acotadas para buen rendimiento movil e iluminacion clara de Ace
-    hemiLight = new T.HemisphereLight(0xfde68a, 0x3b200f, 1.15);
+    hemiLight = new T.HemisphereLight(0xfffbeb, 0x5c3419, 1.28);
     scene.add(hemiLight);
 
-    keyLight = new T.DirectionalLight(0xfff7ed, 1.15);
-    keyLight.position.set(1.8, 3.4, 3.8);
+    keyLight = new T.DirectionalLight(0xffffff, 1.38);
+    keyLight.position.set(1.2, 2.8, 3.8);
     scene.add(keyLight);
 
-    flameLight = new T.PointLight(0xfb923c, 2.2, 10, 1.4);
+    flameLight = new T.PointLight(0xfb923c, 1.75, 10, 1.4);
     flameLight.position.set(0.4, 2.0, -1.2);
     scene.add(flameLight);
 
@@ -836,7 +836,7 @@ export function createShip3DController(callbacks = {}) {
     }
 
     if (flameLight) {
-      flameLight.intensity = 2.0 + Math.sin(sim.simTime * 7.5) * 0.25 + Math.cos(sim.simTime * 11) * 0.14;
+      flameLight.intensity = 1.65 + Math.sin(sim.simTime * 7.5) * 0.2 + Math.cos(sim.simTime * 11) * 0.1;
     }
 
     for (const f of flameOrbs) {

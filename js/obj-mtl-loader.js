@@ -217,8 +217,8 @@ export async function loadObjMtlModel({
     const url = `${textureBaseUrl.replace(/\/$/, '')}/${fileName}`;
     const tex = textureLoader.load(url);
     tex.colorSpace = T.SRGBColorSpace;
-    tex.wrapS = T.ClampToEdgeWrapping;
-    tex.wrapT = T.ClampToEdgeWrapping;
+    tex.wrapS = T.RepeatWrapping;
+    tex.wrapT = T.RepeatWrapping;
     textureCache.set(fileName, tex);
     textures.push(tex);
     return tex;
@@ -265,8 +265,8 @@ export async function loadObjMtlModel({
     const mat = new T.MeshStandardMaterial({
       color: map ? 0xffffff : fallbackUntexturedColor,
       map,
-      roughness: 0.72,
-      metalness: 0.06,
+      roughness: 0.62,
+      metalness: 0.05,
       side: T.DoubleSide,
       transparent: (def?.opacity ?? 1) < 1,
       opacity: def?.opacity ?? 1,
